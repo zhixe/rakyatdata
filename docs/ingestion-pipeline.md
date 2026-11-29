@@ -1,6 +1,6 @@
 # Ingestion pipeline blueprint
 
-Status: proposed. Portfolio Engineering Standard v1.5.0. Scope unchanged: catalogue, PriceCatcher and required lookups, blood donations, MET forecast/warning/earthquake warning. All connectors remain disabled pending physical source inspection, license/privacy and approval. No live calls, production code or provider provisioning performed here.
+Status: proposed. Portfolio Engineering Standard v1.5.0. Scope unchanged: catalogue, PriceCatcher and required lookups, blood donations, MET forecast/warning/earthquake warning. Owner-supplied October physical profiles and default weather responses reviewed in [source-profile-2026-10.md](source-profile-2026-10.md). All connectors remain disabled pending remaining source gates, license/privacy and approval. No production code or provider provisioning.
 
 ## Scheduling and bounded execution
 
@@ -30,7 +30,11 @@ Profile actual Parquet/JSON schemas and grain before approving adapters. Check r
 
 ## Incremental partition publication
 
-For PriceCatcher, replace one complete source month, do not append or infer missing rows from incomplete responses. Compare logical partition digest (see logical-fingerprint.md). Construct a complete candidate manifest by replacing affected partitions in the current immutable version; retain unaffected partitions. Initial bootstrap coverage explicitly bounded and recorded. A semantic transform or schema change requires re-evaluation of affected partitions (all if impact unknown). Independent lookup publication never requires a PriceCatcher fact rewrite. Semantic input pins remain necessary for future transforms whose output depends on them. If candidate partition is unexpectedly empty or coverage shrinks, quarantine until source semantics and authorized correction policy justify replacement; legitimate deletions allowed after evidence. Validate expected month/date coverage but do not demand every date if source legitimately sparse.
+For PriceCatcher, replace one complete source month, do not append or infer missing rows from incomplete responses. Compare logical partition digest (see logical-fingerprint.md). Construct a complete candidate manifest by replacing affected partitions in the current immutable version; retain unaffected partitions. Initial bootstrap coverage explicitly bounded and recorded. A semantic transform or schema change requires re-evaluation of affected partitions (all if impact unknown). Independent lookup publication never requires a PriceCatcher fact rewrite. Semantic input pins remain necessary for future transforms whose output depends on them. Distinguish transport completeness from calendar coverage. The owner-profiled October artifact contains 22 contiguous dates, Oct 10–31. Record initial leading/trailing gaps explicitly as quality warnings; do not fabricate observations, demand a full calendar month or assume a late start is legitimate. Flag interior gaps for review. If a candidate is unexpectedly empty, loses previously accepted coverage or would replace previously accepted dates with gaps, quarantine until source semantics and authorized correction policy justify replacement. Investigate adjacent months and publisher coverage. Legitimate deletions require evidence.
+
+For the exact October CSV/Parquet pair, owner evidence supports finite DOUBLE nearest-cent recovery with matched cent multisets; retain source bytes, use checked integer cents and exact decimal serialization, and verify actual Rust conversion before adoption. Check source schema, nonfinite/null/sign/range, checked code narrowing to API int32, and recovered decimal-to-binary64 round-trip against source bits. This is not proof of hidden source precision; use publisher confirmation or release-specific matched evidence for other partitions. Do not apply October's range as a universal domain bound without review. Record unmatched item row counts and distinct code counts against pinned lookup quality inputs; October had 19798 unmatched item rows (1.456050%) and no unmatched premise rows. Do not reject or drop otherwise valid facts for unknown reference codes.
+
+Owner separately reports Monday spikes and candidate key uniqueness, not emitted by supplied profiler. Require supporting aggregate day counts, item/premise counts and candidate-key checks. Propose same-weekday rolling median/MAD once sufficient historical baseline exists; no flat-average rejection or fixed threshold from one month. Preserve duplicate multiplicity even if a candidate key was unique in a profiled partition.
 
 Normalize, compute logical multiset digest, stage verified normalized artifacts, build identity preimage and separate provenance manifest. Compare current pointer generation under transaction, rebase stale candidate with fresh generation and compatible pins, never overwrite newer state. If identical current identity, record passed quality and observation, reuse version, no event. If previously seen identity not current, reuse immutable version and emit publication event with incremented generation. New identity creates immutable snapshot and event atomically. Freshness derives from successful observation of current version and expected source publication schedule; failure/quarantine surfaced distinctly; no fabricated timestamp. Exports materialize after pinned snapshot; no serializer-only event. No automatic GC; stop before approved disk budget exhausted.
 
@@ -45,6 +49,11 @@ Normalize, compute logical multiset digest, stage verified normalized artifacts,
 | 304 with verified bytes and unchanged transform | reuse bytes; record successful observation |
 | 304 with missing bytes | bounded unconditional retry, no publication until verified |
 | Interrupted/partial month fetch | previous pointer remains |
+| Complete initial artifact with leading gap | record gap and coverage warning; no fabricated rows |
+| Previously accepted dates disappear | quarantine pending correction evidence |
+| Weekday volume seasonality | diagnostic same-weekday baseline after adequate history; no automatic rejection based on one month |
+| Unknown item code | preserve fact; report unmatched metric |
+| October exact cent pair | checked nearest-cent conversion agrees with authoritative lexical cents; other partitions need own precision evidence |
 | Late correction of older month | replace only complete affected partition; rebase on conflict |
 | B→previous A | reuse version, publication event once |
 | Ambiguous lookup key | reject lookup publication; fact assessment uses only validated lookup or reports unavailable; no row multiplication |
@@ -54,4 +63,4 @@ Normalize, compute logical multiset digest, stage verified normalized artifacts,
 
 Managed warning polling retains append-only per-attempt observations, including 304 and errors. Coalesce both warning checks in one finite invocation with shared quota, close pools on completion, no idle SQL pings. At 15 minutes there are at most 192 scheduled endpoint checks/day excluding retries; at 5 minutes, 576. Updates instead of inserts do not remove compute wakeups and would overwrite attempt evidence. No live compute usage measured. See ADR 0006.
 
-No runtime tests or live connectivity evidence; canonical partition golden vectors computed separately. Next milestone: source physical profiling, explicit source mappings, complete fingerprint fixture and implementation gate review. Existing transport specs unchanged.
+Owner live download/profile reports reviewed; no independent live rerun or runtime tests. Next milestone: close remaining physical evidence, schema/precision/timezone and licensing gates, then implementation approval. Existing transport specs unchanged.
