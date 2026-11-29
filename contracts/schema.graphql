@@ -21,13 +21,15 @@ type AgencyPage { data: [Agency!]!, nextCursor: String, requestId: ID! }
 type Field { name: String!, logicalType: String!, nullable: Boolean! }
 type DatasetSchema { datasetId: ID!, versionId: ID!, schemaFingerprint: String!, fields: [Field!]! }
 scalar Long
-type Artifact { sha256: String!, sizeBytes: Long! }
-type Manifest { datasetId: ID!, versionId: ID!, schemaFingerprint: String!, source: String!, publisher: String!, license: String!, retrievedAt: DateTime!, sourcePublishedAt: DateTime, publishedAt: DateTime!, transformRevision: String!, artifacts: [Artifact!]! }
+type Manifest { datasetId: ID!, versionId: ID!, schemaFingerprint: String!, source: String!, publisher: String!, license: String!, retrievedAt: DateTime!, sourcePublishedAt: DateTime, publishedAt: DateTime!, transformRevision: String! }
 type ManifestPage { data: [Manifest!]!, nextCursor: String, requestId: ID! }
 type QualityCheck { name: String!, passed: Boolean!, detail: String }
 enum QualityStatus { PASSED FAILED QUARANTINED }
 type Quality { datasetId: ID!, versionId: ID, runId: ID!, checkedAt: DateTime!, status: QualityStatus!, checks: [QualityCheck!]! }
+enum ExportFormat { CSV NDJSON PARQUET }
+type Export { datasetId: ID!, versionId: ID!, exportRevision: ID!, format: ExportFormat!, sha256: String!, sizeBytes: Long!, createdAt: DateTime!, downloadUrl: String! }
 type Query {
+  exports(id: ID!, version: ID!): [Export!]!
   agencies(limit: Int = 100, cursor: String): AgencyPage!
   schema(id: ID!, version: ID): DatasetSchema!
   versions(id: ID!, limit: Int = 100, cursor: String): ManifestPage!
