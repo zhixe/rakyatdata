@@ -2,7 +2,7 @@
 
 Evidence review: 2026-11-29. Status: documentation verified for the sources below; live API and binary file tests pending. All connectors remain disabled until approval.
 
-## Verified sources
+## Documented sources (not physically verified)
 
 | Dataset | Evidence | Publication cadence | License |
 |---|---|---|---|
@@ -33,7 +33,7 @@ GET https://api.data.gov.my/weather/forecast
 GET https://api.data.gov.my/weather/warning
 GET https://api.data.gov.my/weather/warning/earthquake
 
-Forecast covers seven days; marine forecasts unavailable according to source documentation. Warning payloads have separate formats. Do not infer physical JSON fields, warning expiry or geographic identifiers until sample responses are inspected. Preserve empty successful warning responses distinctly from failed requests. Never present archived warnings as active; expose retrieval and validity timestamps where supported.
+Forecast covers seven days; marine forecasts unavailable according to source documentation. Warning payloads have separate formats. See [profiling evidence](source-profiling-evidence.md) for documented field mappings and cached July 2026 warning response shape. No live complete JSON or physical binary verified; warning timestamps are offset-free in the cached response and null validity is possible. Preserve empty successful warning responses distinctly from failed requests. Never present archived warnings as active; expose retrieval and validity timestamps where supported.
 
 ## Rate limits and schedule
 
@@ -41,12 +41,12 @@ https://developer.data.gov.my/rate-limit.en documents 4 requests/minute for each
 
 ## Catalogue discovery and expansion
 
-https://data.gov.my/data-catalogue/datasets documents registry fields id, date_created, title_en, category/subcategory, Malay equivalents via displayed headings, source, frequency, geography, demography and first/last year. Physical field names require file inspection. Registry observation frequency is not publication frequency: for example births is labelled daily yet the preview ends in 2023, and PriceCatcher last_year is 2025 although its dataset page shows November 2026. Do not trust registry coverage as current truth; check dataset-specific evidence.
+https://data.gov.my/data-catalogue/datasets documents registry fields id, date_created, title_en, category_en/subcategory_en, title_bm/category_bm/subcategory_bm, source, frequency, geography, demography and dataset_begin/dataset_end. These documented names require physical file confirmation. Registry observation frequency is not publication frequency: for example births is labelled daily yet the preview ends in 2023, and PriceCatcher last_year is 2025 although its dataset page shows November 2026. Do not trust registry coverage as current truth; check dataset-specific evidence.
 
-MOH blood donations remains an MVP candidate pending renewed source verification. Expansion candidates: OpenDOSM CPI/GDP/labour/population, BNM, MOF, MOT GTFS, JPS, DOE, SPR and MyGeoportal. All disabled until source, schema, cadence, license, privacy and connectivity approved. This is not a complete national inventory.
+MOH blood donations is P0 documentation-verified; actual physical profiling and enablement remain pending. Expansion candidates: OpenDOSM CPI/GDP/labour/population, BNM, MOF, MOT GTFS, JPS, DOE, SPR and MyGeoportal. All disabled until source, schema, cadence, license, privacy and connectivity approved. This is not a complete national inventory.
 
 ## Required smoke evidence before enablement
 
-Record exact URL, UTC attempt timestamp, status, content type, bytes, SHA-256 for downloaded complete artifact, physical schema, sample count and errors; record conditional request support separately. HEAD or range response does not prove complete artifact integrity. Cap request count and bytes; no repeated retries on access denial. Validate fixtures separately from live sources. No actual smoke test performed in this revision.
+Record exact URL, UTC attempt timestamp, status, content type, bytes, SHA-256 for downloaded complete artifact, physical schema, sample count and errors; record conditional request support separately. HEAD or range response does not prove complete artifact integrity. Cap request count and bytes; no repeated retries on access denial. Validate fixtures separately from live sources. Three bounded direct fetch attempts failed before HTTP due to local DNS resolution; see source-profiling-evidence.md. All connectors remain disabled.
 
 Registry fields required for implementation: stable ID, publisher, landing and access URLs, license evidence, attribution, observation grain and cadence, publication cadence, schema fingerprint, partitioning, privacy review, limiter category, evidence date, reviewer and enablement state.
