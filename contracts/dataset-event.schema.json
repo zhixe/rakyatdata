@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "dataset_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "version_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "type": {
+      "const": "dataset.current_changed"
+    },
+    "changed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "previous_version_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "schema_fingerprint": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "manifest_url": {
+      "type": "string",
+      "format": "uri-reference"
+    },
+    "reason": {
+      "enum": [
+        "publication",
+        "rollback"
+      ]
+    }
+  },
+  "required": [
+    "event_id",
+    "dataset_id",
+    "version_id",
+    "type",
+    "changed_at",
+    "previous_version_id",
+    "schema_fingerprint",
+    "manifest_url",
+    "reason"
+  ]
+}

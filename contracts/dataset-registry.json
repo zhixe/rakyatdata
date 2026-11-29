@@ -1,0 +1,172 @@
+{
+  "datasets": [
+    {
+      "id": "datasets",
+      "publisher": "JDN",
+      "source": "https://data.gov.my/data-catalogue/datasets",
+      "access": "https://storage.data.gov.my/metrics/dataset_list.parquet",
+      "license": "CC-BY-4.0",
+      "cadence": "daily",
+      "priority": "P0",
+      "enabled": false,
+      "evidence_date": "2026-11-29",
+      "verification": "documentation_only"
+    },
+    {
+      "id": "pricecatcher",
+      "publisher": "KPDN/DOSM",
+      "source": "https://data.gov.my/data-catalogue/pricecatcher",
+      "access": "https://storage.data.gov.my/pricecatcher/pricecatcher_2026-11.parquet",
+      "license": "CC-BY-4.0",
+      "cadence": "daily",
+      "priority": "P0",
+      "enabled": false,
+      "evidence_date": "2026-11-29",
+      "verification": "documentation_only"
+    },
+    {
+      "id": "lookup_item",
+      "publisher": "KPDN/DOSM",
+      "source": "https://data.gov.my/data-catalogue/lookup_item",
+      "access": "https://storage.data.gov.my/pricecatcher/lookup_item.parquet",
+      "license": "CC-BY-4.0",
+      "cadence": "irregular",
+      "priority": "P0",
+      "enabled": false,
+      "evidence_date": "2026-11-29",
+      "verification": "documentation_only"
+    },
+    {
+      "id": "lookup_premise",
+      "publisher": "KPDN/DOSM",
+      "source": "https://data.gov.my/data-catalogue/lookup_premise",
+      "access": "https://storage.data.gov.my/pricecatcher/lookup_premise.parquet",
+      "license": "CC-BY-4.0",
+      "cadence": "irregular",
+      "priority": "P0",
+      "enabled": false,
+      "evidence_date": "2026-11-29",
+      "verification": "documentation_only"
+    },
+    {
+      "id": "blood_donations",
+      "publisher": "MOH/PDN",
+      "source": "https://data.gov.my/data-catalogue/blood_donations",
+      "access": "https://storage.data.gov.my/healthcare/blood_donations.parquet",
+      "license": "CC-BY-4.0",
+      "cadence": "daily",
+      "priority": "P0",
+      "enabled": false,
+      "evidence_date": "2026-11-29",
+      "verification": "documentation_only"
+    },
+    {
+      "id": "blood_donations_state",
+      "publisher": "MOH/PDN",
+      "source": "https://data.gov.my/data-catalogue/blood_donations_state",
+      "access": "https://storage.data.gov.my/healthcare/blood_donations_state.parquet",
+      "license": "CC-BY-4.0",
+      "cadence": "daily candidate",
+      "priority": "P1",
+      "enabled": false,
+      "evidence_date": "2026-11-29",
+      "verification": "documentation_only"
+    },
+    {
+      "id": "ridership_headline",
+      "publisher": "MOT/Prasarana",
+      "source": "https://data.gov.my/data-catalogue/ridership_headline",
+      "access": "https://storage.data.gov.my/transportation/ridership_headline.parquet",
+      "license": "CC-BY-4.0",
+      "cadence": "monthly",
+      "priority": "P1",
+      "enabled": false,
+      "evidence_date": "2026-11-29",
+      "verification": "documentation_only"
+    },
+    {
+      "id": "ridership_ktmb_daily",
+      "publisher": "KTMB",
+      "source": "https://data.gov.my/data-catalogue/ridership_ktmb_daily",
+      "access": "https://storage.data.gov.my/transportation/ktmb/ridership_ktmb_daily.parquet",
+      "license": null,
+      "cadence": "daily candidate",
+      "priority": "P1",
+      "enabled": false,
+      "evidence_date": "2026-11-29",
+      "verification": "documentation_only"
+    },
+    {
+      "id": "exchangerates_daily_0900",
+      "publisher": "BNM",
+      "source": "https://data.gov.my/data-catalogue/exchangerates_daily_0900",
+      "access": "https://storage.data.gov.my/finsector/exr/daily_0900.parquet",
+      "license": "CC-BY-4.0",
+      "cadence": "trading days inferred",
+      "priority": "P1",
+      "enabled": false,
+      "evidence_date": "2026-11-29",
+      "verification": "documentation_only"
+    },
+    {
+      "id": "exchangerates_daily_1130",
+      "publisher": "BNM",
+      "source": "https://data.gov.my/data-catalogue/exchangerates_daily_1130",
+      "access": "https://storage.data.gov.my/finsector/exr/daily_1130.parquet",
+      "license": "CC-BY-4.0",
+      "cadence": "trading days inferred",
+      "priority": "P1",
+      "enabled": false,
+      "evidence_date": "2026-11-29",
+      "verification": "documentation_only"
+    },
+    {
+      "id": "exchangerates_daily_1200",
+      "publisher": "BNM",
+      "source": "https://data.gov.my/data-catalogue/exchangerates_daily_1200",
+      "access": "https://storage.data.gov.my/finsector/exr/daily_1200.parquet",
+      "license": "CC-BY-4.0",
+      "cadence": "trading days inferred",
+      "priority": "P1",
+      "enabled": false,
+      "evidence_date": "2026-11-29",
+      "verification": "documentation_only"
+    },
+    {
+      "id": "weather_forecast",
+      "publisher": "MET Malaysia",
+      "source": "https://developer.data.gov.my/realtime-api/weather.en",
+      "access": "https://api.data.gov.my/weather/forecast",
+      "license": "CC-BY-4.0",
+      "cadence": "daily",
+      "priority": "P0",
+      "enabled": false,
+      "evidence_date": "2026-11-29",
+      "verification": "documentation_only"
+    },
+    {
+      "id": "weather_warning",
+      "publisher": "MET Malaysia",
+      "source": "https://developer.data.gov.my/realtime-api/weather.en",
+      "access": "https://api.data.gov.my/weather/warning",
+      "license": "CC-BY-4.0",
+      "cadence": "event driven",
+      "priority": "P0",
+      "enabled": false,
+      "evidence_date": "2026-11-29",
+      "verification": "documentation_only"
+    },
+    {
+      "id": "earthquake_warning",
+      "publisher": "MET Malaysia",
+      "source": "https://developer.data.gov.my/realtime-api/weather.en",
+      "access": "https://api.data.gov.my/weather/warning/earthquake",
+      "license": "CC-BY-4.0",
+      "cadence": "event driven",
+      "priority": "P0",
+      "enabled": false,
+      "evidence_date": "2026-11-29",
+      "verification": "documentation_only"
+    }
+  ]
+}

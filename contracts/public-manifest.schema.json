@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "dataset_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "version_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "schema_fingerprint": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "source": {
+      "type": "string",
+      "format": "uri"
+    },
+    "publisher": {
+      "type": "string",
+      "minLength": 1
+    },
+    "license": {
+      "type": "string",
+      "minLength": 1
+    },
+    "retrieved_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source_published_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "published_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "transform_revision": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "dataset_id",
+    "version_id",
+    "schema_fingerprint",
+    "source",
+    "publisher",
+    "license",
+    "retrieved_at",
+    "source_published_at",
+    "published_at",
+    "transform_revision"
+  ],
+  "description": "Immutable logical dataset provenance; physical exports are discovered separately."
+}

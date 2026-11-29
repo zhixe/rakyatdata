@@ -1,0 +1,70 @@
+{
+  "errors": [
+    {
+      "code": "INVALID_REQUEST",
+      "http": 400,
+      "websocket": null,
+      "type": "urn:rakyatdata:problem:invalid-request"
+    },
+    {
+      "code": "NOT_FOUND",
+      "http": 404,
+      "websocket": null,
+      "type": "urn:rakyatdata:problem:not-found"
+    },
+    {
+      "code": "SNAPSHOT_CONFLICT",
+      "http": 409,
+      "websocket": null,
+      "type": "urn:rakyatdata:problem:snapshot-conflict"
+    },
+    {
+      "code": "RESYNC_REQUIRED",
+      "http": 409,
+      "websocket": 4409,
+      "type": "urn:rakyatdata:problem:resync-required"
+    },
+    {
+      "code": "RATE_LIMITED",
+      "http": 429,
+      "websocket": 4429,
+      "type": "urn:rakyatdata:problem:rate-limited"
+    },
+    {
+      "code": "UNAVAILABLE",
+      "http": 503,
+      "websocket": 4503,
+      "type": "urn:rakyatdata:problem:unavailable"
+    },
+    {
+      "code": "RANGE_NOT_SATISFIABLE",
+      "http": 416,
+      "websocket": null,
+      "type": "urn:rakyatdata:problem:range-not-satisfiable"
+    },
+    {
+      "code": "INVALID_API_KEY",
+      "http": 401,
+      "websocket": null,
+      "type": "urn:rakyatdata:problem:invalid-api-key"
+    },
+    {
+      "code": "DATASET_DISABLED",
+      "http": 403,
+      "websocket": null,
+      "type": "urn:rakyatdata:problem:dataset-disabled"
+    },
+    {
+      "code": "UNSUPPORTED_FORMAT",
+      "http": 400,
+      "websocket": null,
+      "type": "urn:rakyatdata:problem:unsupported-format"
+    },
+    {
+      "code": "SLOW_CONSUMER",
+      "http": null,
+      "websocket": 4408,
+      "type": null
+    }
+  ]
+}

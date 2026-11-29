@@ -3,3 +3,12 @@
 ## Unreleased
 
 - Draft Phase 0 research, data registry, architecture and delivery gates. No runtime or release yet.
+
+- Reviewer approved contract checkpoint 013dbfc in [PR discussion](https://github.com/zhixe/rakyatdata/pull/4#issuecomment-7251098393); reported OpenAPI external refs, SDL, five JSON Schemas, registry instance and AsyncAPI CLI passing. These are reviewer-reported, not independently reproduced.
+- [Workspace review at 210b9c4](https://github.com/zhixe/rakyatdata/pull/5#issuecomment-7251163578) requested simplified export identity, offline SQLx, conformance ADR and optional combined core crate. Draft amendments; no production implementation.
+
+- [Review at de0bb5b](https://github.com/zhixe/rakyatdata/pull/6#issuecomment-7251227962) reports OpenAPI with refs, SDL, five JSON Schemas, registry instance and AsyncAPI CLI passing (reviewer-reported); conditional approval pending relaxed Range/If-Range alias handling. Draft follow-up accepts those headers on redirects, adds attachment filenames and documents safe resume across revision changes.
+
+- Owner review of dded2ac (https://github.com/zhixe/rakyatdata/pull/11#issuecomment-7251882956) approves metadata simplification subject to excluding raw source hashes from logical identity. Proposed ingestion blueprint and canonical fingerprint vectors address that correction; no source or runtime validation implied.
+
+- Review at c0225d8 reproduced the partition vectors. ADR 0006 proposes independent PriceCatcher fact/lookup identity, pinned enriched reads, coalesced 15-minute managed warning checks and preserved append-only observations. Local Python reference vectors extended; runtime verification pending.
