@@ -178,10 +178,7 @@ fn finish(hasher: Sha256) -> Hash {
 /// # Errors
 ///
 /// Rejects noncharacters or canonical encodings larger than max_bytes.
-pub fn canonical_row(
-    row: &[Option<&str>],
-    max_bytes: usize,
-) -> Result<String, FingerprintError> {
+pub fn canonical_row(row: &[Option<&str>], max_bytes: usize) -> Result<String, FingerprintError> {
     let mut out = Encoder::new(max_bytes);
     out.push("[")?;
     for (index, field) in row.iter().enumerate() {
@@ -266,9 +263,10 @@ pub fn canonical_snapshot(
     pins.sort_unstable_by(|a, b| {
         (a.dataset_id, a.role, a.version_id).cmp(&(b.dataset_id, b.role, b.version_id))
     });
-    if pins.windows(2).any(|pair| {
-        (pair[0].dataset_id, pair[0].role) == (pair[1].dataset_id, pair[1].role)
-    }) {
+    if pins
+        .windows(2)
+        .any(|pair| (pair[0].dataset_id, pair[0].role) == (pair[1].dataset_id, pair[1].role))
+    {
         return Err(FingerprintError::DuplicateInputPin);
     }
 
