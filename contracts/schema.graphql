@@ -13,6 +13,7 @@ type RecordPage { data: [JSON!]!, metadata: Provenance!, nextCursor: String, req
 type PriceRecord { date: Date!, premiseCode: Int!, itemCode: Int!, price: Decimal! }
 type PricePage { data: [PriceRecord!]!, metadata: Provenance!, nextCursor: String, requestId: ID! }
 enum FilterOperator { EQ NE LT LTE GT GTE IN }
+"""At most 20 predicates per request; IN accepts 1 to 100 scalar values."""
 input Filter { field: String!, operator: FilterOperator!, value: JSON! }
 input PriceFilter { from: Date, to: Date, premiseCode: Int, itemCode: Int }
 type Agency { id: ID!, name: String! }
@@ -24,7 +25,8 @@ type Artifact { sha256: String!, sizeBytes: Long! }
 type Manifest { datasetId: ID!, versionId: ID!, schemaFingerprint: String!, source: String!, publisher: String!, license: String!, retrievedAt: DateTime!, sourcePublishedAt: DateTime, publishedAt: DateTime!, transformRevision: String!, artifacts: [Artifact!]! }
 type ManifestPage { data: [Manifest!]!, nextCursor: String, requestId: ID! }
 type QualityCheck { name: String!, passed: Boolean!, detail: String }
-type Quality { datasetId: ID!, versionId: ID, runId: ID!, checkedAt: DateTime!, status: String!, checks: [QualityCheck!]! }
+enum QualityStatus { PASSED FAILED QUARANTINED }
+type Quality { datasetId: ID!, versionId: ID, runId: ID!, checkedAt: DateTime!, status: QualityStatus!, checks: [QualityCheck!]! }
 type Query {
   agencies(limit: Int = 100, cursor: String): AgencyPage!
   schema(id: ID!, version: ID): DatasetSchema!
