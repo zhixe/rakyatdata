@@ -28,3 +28,5 @@
 - Introduced read-only SQLx catalogue lookup, internal core projection and isolated restricted-reader integration test. Draft CI generates actual lockfile/query metadata; acceptance blocked pending committed generated files, online prepare-check and both locked Rust lanes.
 
 - Added shared catalogue read port and application service with validated IDs, distinct not-found/unavailable errors and no backend diagnostics in results. PostgreSQL adapter now implements the port; five new core tests and extended isolated integration coverage pending CI. SQL query, generated metadata and dependencies unchanged.
+
+- Introduced reusable transactional catalogue reader provisioning with column-level SELECT, distinct non-login grant role, privilege drift rejection and isolated regression tests. Recorded mandatory correlated redacted SQLx diagnostics for future telemetry. Existing checked SQL and dependencies unchanged; provisioning execution pending CI.
