@@ -1,0 +1,46 @@
+{
+  "asyncapi": "3.0.0",
+  "info": {
+    "title": "RakyatData dataset events",
+    "version": "0.1.0-draft",
+    "description": "Proposed read-only WebSocket publication stream. No deployed endpoint."
+  },
+  "channels": {
+    "datasetEvents": {
+      "address": "/v1/events",
+      "messages": {
+        "published": {
+          "$ref": "#/components/messages/Published"
+        }
+      },
+      "description": "Server sends committed publication events; reconnect and resync rules in docs/event-delivery.md."
+    }
+  },
+  "operations": {
+    "receivePublications": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/datasetEvents"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/datasetEvents/messages/published"
+        }
+      ]
+    }
+  },
+  "components": {
+    "messages": {
+      "Published": {
+        "name": "dataset.published",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-2020-12",
+          "schema": {
+            "$ref": "./dataset-event.schema.json"
+          }
+        }
+      }
+    }
+  }
+}
