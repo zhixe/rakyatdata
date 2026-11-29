@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Run the initial migration against an isolated, disposable PostgreSQL cluster.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+pg_bin="${PG_BIN:-/usr/lib/postgresql/16/bin}"
+scratch="$(mktemp -d /tmp/rakyatdata-ci.XXXXXXXX)"
+trap 'if [[ -f "$scratch/data/postmaster.pid" ]]; then "$pg_bin/pg_ctl" -D "$scratch/data" -m fast -w stop; fi; rm -rf -- "$scratch"' EXIT
+
+mkdir -m 700 "$scratch/socket"
+"$pg_bin/initdb" -D "$scratch/data" --no-locale --encoding=UTF8 --auth-local=trust --auth-host=reject
+"$pg_bin/pg_ctl" -D "$scratch/data" -l "$scratch/server.log" \
+    -o "-c listen_addresses='' -c unix_socket_directories=$scratch/socket -c unix_socket_permissions=0700" \
+    -w start
+
+# Discard inherited libpq settings, including PGHOSTADDR and service files.
+for name in ${!PG@}; do
+    unset "$name"
+done
+export PGHOST="$scratch/socket"
+export PGPORT=5432
+export PGUSER="$(id -un)"
+export PGDATABASE=postgres
+
+psql=("$pg_bin/psql" -X -v ON_ERROR_STOP=1)
+"${psql[@]}" -c 'SELECT version()'
+server_version="$("${psql[@]}" -Atc 'SHOW server_version_num')"
+if [[ "$server_version" -lt 160000 || "$server_version" -ge 170000 ]]; then
+    echo "Expected PostgreSQL major 16" >&2
+    exit 1
+fi
+"${psql[@]}" -c 'CREATE ROLE catalogue_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE'
+"${psql[@]}" -c 'CREATE ROLE catalogue_untrusted NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE'
+"${psql[@]}" -c 'CREATE DATABASE rakyatdata_ci OWNER catalogue_owner'
+export PGDATABASE=rakyatdata_ci
+
+# DDL runs as the database owner, not the bootstrap superuser.
+"${psql[@]}" --single-transaction \
+    -c 'SET ROLE catalogue_owner' \
+    -f "$root/migrations/202611290001_catalogue.sql"
+"${psql[@]}" -f "$root/tests/database/catalogue.sql"
+remaining="$("${psql[@]}" -Atc 'SELECT count(*) FROM rakyatdata.dataset')"
+[[ "$remaining" == 0 ]] || { echo "Fixture rollback failed" >&2; exit 1; }
+echo "Catalogue migration, constraints, privileges and fixture rollback passed."

@@ -18,3 +18,5 @@
 - Added bounded restricted v1 canonical row/partition/snapshot fingerprint implementation and golden-vector tests in DEV. Python independently reproduced all eight documented digest cases; Rust and dependency lockfile acceptance pending CI. No production integrations or contract changes.
 
 - Added validated borrowed dataset/version identifiers, checked signed item/premise codes, exact integer-cent prices and artifact-specific binary64 recovery policy. Fingerprint snapshot/pin identifiers now require validated types without changing canonical bytes. Synthetic-only DEV; Python numerical oracle passed; Rust CI and review pending.
+
+- Added initial disabled catalogue PostgreSQL migration, synthetic constraint/privilege fixtures and isolated PostgreSQL 16 CI lane. SQLx adapter/offline metadata follow schema acceptance; database execution pending CI.
