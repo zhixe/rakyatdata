@@ -61,7 +61,14 @@ if [[ "$mode" == constraints ]]; then
     exit 0
 fi
 
-# Only the disposable cluster receives the reader role and synthetic data.
+# Apply the reviewed provisioning SQL using disposable roles only.
+"${psql[@]}" -c 'CREATE ROLE rakyatdata_catalogue_read NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'
+"${psql[@]}" -c 'CREATE ROLE catalogue_reader LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT NOREPLICATION NOBYPASSRLS'
+"${psql[@]}" -c 'GRANT rakyatdata_catalogue_read TO catalogue_reader'
+"${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/catalogue-reader.sql"
+# Reapplication must be harmless.
+"${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/catalogue-reader.sql"
+# Only the disposable cluster receives synthetic data.
 "${psql[@]}" -f "$root/tests/database/sqlx-catalogue.sql"
 cd "$root"
 export RAKYATDATA_TEST_SOCKET="$PGHOST"
