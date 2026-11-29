@@ -1,26 +1,31 @@
 # ADR 0007: Initial PostgreSQL major and upgrade policy
 
-Status: proposed for owner review. Date: 2026-11-29. Baseline develop 72622cbf171fb6575ef8627ca47f6214f1576af1. Portfolio Engineering Standard v1.5.0. Requested in owner review of catalogue migration 3942205: https://github.com/zhixe/rakyatdata/pull/24#issuecomment-7255487722.
+Status: revised decision pending acceptance of PostgreSQL 18 CI. Date: 2026-11-30. Baseline develop 6c9d37b9d615d53f072cb290c8b67fefceb8c1fe. Portfolio Engineering Standard v1.5.0. Original request: https://github.com/zhixe/rakyatdata/pull/24#issuecomment-7255487722. Owner review and proposed change to 18: https://github.com/zhixe/rakyatdata/pull/25#issuecomment-7258955789.
 
 ## Decision
 
-Select PostgreSQL 16 as the initial target for the RakyatData metadata control plane, including the intended Neon environment and self-hosted alternative. Preserve the existing PostgreSQL 16 CI job name and major enforcement (explicit executable path, server_version_num range, exact runtime patch recorded). SQLx offline metadata generation and prepare-check must use the same major. Do not provision a Neon project, change branch protection, or deploy by this ADR.
+Select PostgreSQL 18 as the initial metadata control-plane target for Neon and self-hosted deployments, superseding the provisional 16 selection. No production database exists; the one-time CI setup cost is preferable to planning an earlier production major upgrade. SQLx offline metadata generation and online prepare-check must use this major. Existing catalogue migration and frozen contracts are unchanged. No live source activation, managed provisioning or deployment authorized.
 
-Neon's published November 13, 2026 changelog records supported minor versions 16.16, 17.12 and 18.7; its November 20 changelog announces support for 19. Official upstream support policy lists 16 through November 9, 2028; 17 through November 8, 2029; 18 through November 14, 2030; 19 through November 19, 2031. These are published support horizons, not guarantees of a specific region, managed plan or patch availability. Use the current security-maintained minor release when provisioning, verify the actual server version and region/provider availability, and do not treat owner-tested 16.15 as the production patch target. CI uses the maintained runner package for major 16 and records its actual patch; it is not an immutable patch-pinned distribution or evidence of production security. Verify patch/advisory status before STG and PROD.
+As checked on 2026-11-30, PostgreSQL 18.7 is the current published 18 minor, upstream support ends 2030-11-14, and Neon lists 18.7 among supported versions. Use the current security-maintained minor when provisioning; confirm actual region/plan/server availability. CI pins the major, not a historical patch: install the supported package from signed PGDG noble-pgdg repository, verify the full primary key fingerprint B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8, scope trust via Signed-By, record installed package and server versions, reject server_version_num outside 180000..189999. The runner setup script is restricted to GitHub-hosted Ubuntu 24.04 Actions jobs, and the acceptance script still uses its own disposable Unix-socket-only cluster. Package updates and signing-key rotation require review on failure; do not disable signature verification. The package install is not a reproducible immutable image build.
 
 ## Alternatives and rationale
 
-- 16: existing migration and isolated CI passed; owner tested 16.15 locally. Ubuntu 24.04 runner already supplies the major. Avoid adding package repositories, a new image supply chain or changing a required check name just for a major upgrade. Catalogue/control-plane SQL uses portable core features and has no measured requirement for later major features.
-- 17 or 18: longer support runway and reasonable greenfield alternatives. 18 in particular would reduce the need for an earlier major upgrade. The trade-off of choosing 16 is shorter support life; no performance superiority claim is made. A future move should be driven by support lifetime or measured operational requirements, not speculative optimization.
-- 19: newly released November 19, 2026 and supported by Neon; no project-specific validation yet. Do not adopt merely because newest.
+- 16: previous validated baseline; supported through 2028-11-09. Avoiding a package install and required-check rename is a one-time convenience, not enough to justify shorter production support.
+- 17: supported through 2029-11-08; no demonstrated compatibility advantage for this catalogue.
+- 18: supported through 2030-11-14, a year of upstream maturity, Neon-supported, no need for newly released major-specific features. No claim of superior measured performance.
+- 19: released 2026-11-19; longer support through 2031-11-19, but very recent and not project-tested. Revisit when supported operationally and justified, not merely because newer.
 
-Review this decision before first managed provisioning and no later than 2027-11-01; if production lifecycle extends near 16 end of support, prefer upgrading before live adoption rather than accumulating migration risk. Plan, test and approve a supported-major upgrade before end of support, with target-version migration/SQLx prepare checks, backup and restore, schema/constraint/transaction parity, data checksums, compatibility tests, downtime/rollback and cost review. No in-place major upgrade or destructive action authorized.
+Review before managed provisioning and no later than 2029-11-01. Plan supported-major upgrades before end of support: target-version migrations, SQLx metadata checks, backup/restore, schema and transaction parity, checksum, downtime, cost and rollback review. No in-place upgrade or destructive action authorized.
 
-## Acceptance
+## Acceptance and branch protection transition
 
-Existing migration and three CI jobs passed (run 46259371904). Retain the four catalogue tables, disabled-only activation constraint, and frozen contracts. New CI tests strengthen composite source identity and explicit PUBLIC privilege revocation. They have not been executed locally; require all three CI jobs green and owner review before merge. SQLx adapter and generated metadata remain next implementation slice. Managed Neon TLS verify-full, transaction-pooler behavior, least privilege, upgrade and backup/restore tests remain separate gates. Portfolio sync deferred.
+Previous 16 catalogue and both Rust CI jobs passed (run 46260292549); owner reports six mutation tests now catch missing activation constraint, regex, schema/table revocations, widened and reordered source primary keys. New 18 lane must run the unchanged migration and strengthened fixtures successfully; both existing Rust checks must remain green. Rename required database check from PostgreSQL 16 catalogue to PostgreSQL 18 catalogue only after the new check is visible and successful, and before merging this PR. Owner explicitly offered to update required checks; no branch protection change performed here. Do not remove Rust checks or bypass CI. Verify the final required contexts with owner/API evidence. The database engine change is independent of SQLx adapter, whose genuine lockfile and checked query metadata remain next.
 
-References (reviewed 2026-11-29):
-- PostgreSQL support policy: https://www.postgresql.org/support/versioning/
-- Neon November changelogs: https://neon.com/blog/category/changelog (2026-11-13 and 2026-11-20 entries)
-- GitHub runner image: https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md
+Managed TLS verify-full, pooler behavior, least privilege, backup/restore and operational cost remain separate gates. Portfolio synchronization deferred.
+
+## References
+
+- https://www.postgresql.org/support/versioning/
+- https://www.postgresql.org/download/linux/ubuntu/
+- https://www.postgresql.org/about/news/pgdg-apt-repository-for-debianubuntu-1432/
+- https://neon.com/blog/category/changelog
