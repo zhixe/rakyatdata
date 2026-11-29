@@ -38,11 +38,44 @@ Catalogue: id and remaining attributes string except date_created date32; 367 un
 
 Blood: date32, blood_type string, donations INT64; 38185 rows from 2006-01-01 to 2026-11-28; no nulls/duplicates, date/blood_type unique in snapshot, count 0–5543. Actual categories lowercase a/ab/b/o/all. Preserve source category semantics, avoid double counting all.
 
-Weather: forecast 3080 records, nested location ID/name strings, date and forecast text strings, integer min/max temperature; no full-record duplicates reported. Warning five records, validity fields each null once, instructions each null three times, 13 offset-free timestamp strings, two records sharing issued timestamp; do not use issued as key. Earthquake 944 records, numeric depth/lat/lon/magdefault, boolean visible, nullable location_original (one null), distance/vector fields strings, 1888 offset-free timestamp strings. Actual default response bytes obtained, not proof of logical endpoint completeness. No conversion of offset-free warning times. Earthquake numeric and visibility mapping still requires review.
+Weather: forecast 3080 records, nested location ID/name strings, date and forecast text strings, integer min/max temperature; no full-record duplicates reported. Warning five records, validity fields each null once, instructions each null three times, 13 offset-free timestamp strings, two records sharing issued timestamp; do not use issued as key. Earthquake 944 records, numeric depth/lat/lon/magdefault, boolean visible, nullable location_original (one null), distance/vector fields strings, 1888 offset-free timestamp strings. Actual default response bytes obtained, not proof of logical endpoint completeness. No conversion of offset-free warning times. Earthquake numeric and visibility mapping still requires review; supplementary evidence below supports UTC/+08:00 semantics.
 
-## Supplementary owner findings not emitted by supplied profiler/report
+## Supplementary owner-executed evidence
 
-Owner separately reports PriceCatcher candidate (date,premise_code,item_code) uniqueness; Monday volume ~195–203k vs ~40k Tue–Sun, Oct 22 ~52.7k; Monday 339 vs other days 300 items and 39 Monday-only; unmatched item code range 2023–2096; earthquake localdatetime minus utcdatetime exactly 8h for all 944 pairs. These are useful hypotheses/owner findings, not independently evidenced by the attached outputs or this script. Request aggregate per-date counts and per-date distinct item/premise counts, candidate-key counts, unmatched-code histogram, parsed timestamp pair count/offset histogram and second-run hash manifest before upgrading evidence. Propose weekday-specific rolling robust baseline once enough same-weekday observations exist; no hard threshold or mandatory Monday expansion based on one month. Earthquake offset remains conditional pending paired output; never extrapolate it to forecast/warning.
+Owner review of bc5c622: https://github.com/zhixe/rakyatdata/pull/17#issuecomment-7253144022 (2026-11-29). Approved the prior source profile and provided verbatim additional aggregate outputs from the retained October files. Owner states retained hashes match the reported run; a separate complete second-run manifest remains unavailable. Supplementary PyArrow snippets were described, not supplied in full; no independent raw-data rerun.
+
+| Date (October 2026) | Weekday | Rows |
+|---|---|---:|
+| 10 | Sat | 36223 |
+| 11 | Sun | 39914 |
+| 12 | Mon | 195354 |
+| 13 | Tue | 39136 |
+| 14 | Wed | 39608 |
+| 15 | Thu | 39826 |
+| 16 | Fri | 40030 |
+| 17 | Sat | 40216 |
+| 18 | Sun | 40335 |
+| 19 | Mon | 196645 |
+| 20 | Tue | 39708 |
+| 21 | Wed | 40234 |
+| 22 | Thu | 52678 |
+| 23 | Fri | 40213 |
+| 24 | Sat | 40224 |
+| 25 | Sun | 37250 |
+| 26 | Mon | 203447 |
+| 27 | Tue | 39423 |
+| 28 | Wed | 39786 |
+| 29 | Thu | 39737 |
+| 30 | Fri | 39817 |
+| 31 | Sat | 39902 |
+
+Independent Python arithmetic on these supplied counts reproduced the total 1359706, 22 consecutive calendar dates, and all seven reported weekday totals. Monday 595446/3 = 198482 rows/day; other days 764260/19 = 40224.210526 rows/day; ratio 4.934391437. Monday's share of total rows is about 43.79%. Owner reports 339 distinct item codes across Mondays, 300 across other days, 39 Monday-only (group-level distinct counts, not per-day counts); distinct premise counts per date remain unmeasured. Do not attribute the spike to premises without measuring them.
+
+Owner output: candidate (date,premise_code,item_code) duplicate keys = 0. This is a partition diagnostic, not a permanent key constraint; preserve source multiplicity. Unmatched item codes: 2023, 2035, 2048, 2053, 2057, 2059, 2089, 2090, 2091, 2092, 2093, 2094, 2095, 2096. The 14 distinct codes agree with the original aggregate; per-code frequency remains unmeasured. Original count 19798 / 1359706 = 1.4560500579%. Cause remains unconfirmed.
+
+Earthquake supplementary output reports local-minus-UTC hours set {8.0}. The previously supplied report contains 944 records with both timestamp fields present; the owner separately states all 944 pairs were checked. The supplementary output does not explicitly report parsed pair count or failures. Official documentation identifies utcdatetime as UTC and localdatetime as UTC+08:00 (https://developer.data.gov.my/realtime-api/weather.en, earthquake field table, reviewed 2026-11-29). Accept these field semantics for proposed mapping; require strict parsing of both timestamps, validate each pair's eight-hour difference, preserve raw values, normalize to UTC only under reviewed mapping. Reject inconsistent or invalid pairs. Do not infer ordinary warning timezone from earthquake; warning documentation examples have no offsets.
+
+Design: weekday-aware diagnostic baselines, not a hard threshold from three Mondays. Record per-date counts and distinct item/premise counts, compare same weekday on sufficient historical coverage, and handle zero MAD and insufficient history explicitly. Never fabricate missing dates or deduplicate based on the observed candidate key.
 
 ## Profiler review
 
@@ -52,4 +85,4 @@ Research limitations to correct before treating the tool as automated acceptance
 
 ## Remaining gates
 
-Physical evidence available for owner-run bulk snapshots; default weather JSON shapes observed, pagination and logical completeness pending. All registry entries remain disabled; no frozen contracts changed. Further historical months, publisher precision, coverage explanation, conditional GET behavior, weather timezone/pagination, source-specific license/privacy approval, Rust implementation and integration tests, and Phase 0 go decision remain pending. No independent agent execution or deployment performed.
+Physical evidence available for owner-run bulk snapshots; default weather JSON shapes observed, pagination and logical completeness pending. All registry entries remain disabled; no frozen contracts changed. Further historical months, publisher precision, coverage explanation, conditional GET behavior, ordinary warning timezone, weather response completeness/pagination, source-specific license/privacy approval, Rust implementation and integration tests, and Phase 0 go decision remain pending. No independent agent execution or deployment performed.
