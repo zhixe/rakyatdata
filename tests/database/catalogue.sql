@@ -120,17 +120,19 @@ BEGIN
         NULL;
     END;
 
+    -- PostgreSQL 18 reports ON DELETE RESTRICT as 23001, not 23503.
+    -- Keep orphan insert assertions on foreign_key_violation (23503).
     BEGIN
         DELETE FROM rakyatdata.agency WHERE agency_id = 'synthetic_agency';
         RAISE EXCEPTION 'referenced agency deletion accepted';
-    EXCEPTION WHEN foreign_key_violation THEN
+    EXCEPTION WHEN restrict_violation THEN
         NULL;
     END;
 
     BEGIN
         DELETE FROM rakyatdata.dataset WHERE dataset_id = 'synthetic_dataset';
         RAISE EXCEPTION 'referenced dataset deletion accepted';
-    EXCEPTION WHEN foreign_key_violation THEN
+    EXCEPTION WHEN restrict_violation THEN
         NULL;
     END;
 

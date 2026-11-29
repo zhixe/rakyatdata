@@ -22,3 +22,5 @@
 - Added initial disabled catalogue PostgreSQL migration, synthetic constraint/privilege fixtures and isolated PostgreSQL 16 CI lane. SQLx adapter/offline metadata follow schema acceptance; database execution pending CI.
 
 - Proposed PostgreSQL 16 initial metadata engine via ADR 0007; strengthen composite source primary-key and PUBLIC privilege regression tests against permissive default ACLs in isolated CI. No migration or dependency changes; updated database tests pending CI.
+
+- Revised initial PostgreSQL target from 16 to 18 after review; CI installs signed PGDG packages with verified repository key, enforces major 18 and reruns unchanged catalogue migration and strengthened fixtures. New CI and required-check transition pending; SQLx adapter follows.

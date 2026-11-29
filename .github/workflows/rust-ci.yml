@@ -66,14 +66,17 @@ jobs:
         run: cargo +${{ matrix.toolchain }} doc --locked --offline --workspace --all-features --no-deps
 
   catalogue-db:
-    name: PostgreSQL 16 catalogue
+    name: PostgreSQL 18 catalogue
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Check out reviewed revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Install PostgreSQL 18 from PGDG
+        run: bash scripts/install-postgresql-ci.sh
 
       - name: Apply migration and test disposable database
         run: bash scripts/test-catalogue-db.sh
