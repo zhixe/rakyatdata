@@ -59,7 +59,10 @@ fn unicode_golden_vector() {
         None,
     ];
     let expected = r#"["é","é","中","😀","\u0000\b\t\n\f\r\u001f","\"\\/",null]"#;
-    assert_eq!(canonical_row(&row, 1024).unwrap().as_bytes(), expected.as_bytes());
+    assert_eq!(
+        canonical_row(&row, 1024).unwrap().as_bytes(),
+        expected.as_bytes()
+    );
     assert_eq!(
         digest(&[&row]),
         "57190a791ccac7e30e9e0fb62be7189c4685e6e5e528e50c9ad24f629ecca8b1"
@@ -176,9 +179,18 @@ fn validation_and_budgets() {
         Err(FingerprintError::BudgetExceeded)
     );
     for limits in [
-        PartitionLimits { max_rows: 1, ..LIMITS },
-        PartitionLimits { max_row_bytes: 1, ..LIMITS },
-        PartitionLimits { max_encoded_bytes: 1, ..LIMITS },
+        PartitionLimits {
+            max_rows: 1,
+            ..LIMITS
+        },
+        PartitionLimits {
+            max_row_bytes: 1,
+            ..LIMITS
+        },
+        PartitionLimits {
+            max_encoded_bytes: 1,
+            ..LIMITS
+        },
     ] {
         assert_eq!(
             partition_digest(&[A, B], limits),
