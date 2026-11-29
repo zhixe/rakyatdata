@@ -13,7 +13,21 @@
           "$ref": "#/components/messages/Published"
         }
       },
-      "description": "Server sends committed publication events; reconnect and resync rules in docs/event-delivery.md."
+      "description": "Server sends committed publication events; reconnect and resync rules in docs/event-delivery.md.",
+      "bindings": {
+        "ws": {
+          "method": "GET",
+          "query": {
+            "type": "object",
+            "properties": {
+              "after": {
+                "type": "string"
+              }
+            }
+          },
+          "bindingVersion": "0.1.0"
+        }
+      }
     }
   },
   "operations": {
@@ -32,7 +46,7 @@
   "components": {
     "messages": {
       "Published": {
-        "name": "dataset.published",
+        "name": "dataset.current_changed",
         "contentType": "application/json",
         "payload": {
           "schemaFormat": "application/schema+json;version=draft-2020-12",
@@ -41,6 +55,13 @@
           }
         }
       }
+    }
+  },
+  "servers": {
+    "local": {
+      "host": "localhost:8080",
+      "protocol": "ws",
+      "description": "Proposed local development endpoint only"
     }
   }
 }
