@@ -4,3 +4,9 @@
 
 pub mod domain;
 pub mod fingerprint;
+
+// I-JSON excludes Unicode noncharacters; keep validation consistent.
+fn is_noncharacter(ch: char) -> bool {
+    let code = u32::from(ch);
+    (0xfdd0..=0xfdef).contains(&code) || code & 0xffff >= 0xfffe
+}
