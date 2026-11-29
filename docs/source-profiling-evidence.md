@@ -58,6 +58,38 @@ Synthetic Python struct/decimal experiment in current container:
 
 Reproduce: Decimal.from_float(struct.unpack('>f', struct.pack('>f', float(s)))[0]) and Decimal.from_float(float(s)). These are synthetic numbers, not measured PriceCatcher rows. Binary float does not prove currency scale. Reject universal two-decimal rounding, exact binary expansion as a public currency representation, or an arbitrary epsilon. Compare actual Parquet width with official CSV lexical values for stable matching releases; measure precision/scale distribution, float round-trip mismatches and ties. If CSV is authoritative and compatible, parse decimals losslessly from text; if only float is reliable, agree on width-aware conversion, explicit scale and rounding, overflow and nonfinite handling, with source-backed evidence. Freeze transform revision only after approval. Preserve raw evidence; no live normalization enabled.
 
+### Review and conditional width-aware recovery
+
+Owner review of 3545067 (https://github.com/zhixe/rakyatdata/pull/14#issuecomment-7252136934) approves the blocked profiling report and reports independent sandbox connectivity failure. Reviewer tested shortest round-trip float32 formatting on random two-decimal prices: 0/20,000 mismatches below RM10k and below RM100k, 13,927/20,000 below RM1M. Accept shortest round-trip at the original storage width as a candidate, not unconditional recovery of original decimal intent. A round-trip guarantees the same binary value, not the source lexical decimal; decimal places inferred from formatted Parquet floats cannot prove the original scale. For example, 0.10, 0.100000001 and 0.100000002 all map to the same binary32 bit pattern 0x3dcccccd. Even binary64 maps 0.10 and 0.100000000000000001 to the same value. Do not widen f32 to f64 before shortest formatting; doing so can expose spurious decimal digits.
+
+Independent local synthetic experiment (Python, NumPy 2.3.5; no source data): exhaustively generate every nonnegative integer cent from 0 through 9,999,999, divide by 100, cast to binary32, widen exactly to binary64, multiply by 100 and recover nearest integer cent. Result: 10,000,000 values, 0 mismatches, maximum measured absolute representation error approximately RM0.00375. This tests fixed-scale nearest-cent recovery, not Rust Display or general shortest formatting. Reproduction:
+
+```python
+import numpy as np
+
+mismatches = 0
+worst = 0.0
+for start in range(0, 10_000_000, 500_000):
+    cents = np.arange(start, min(start + 500_000, 10_000_000),
+                      dtype=np.int64)
+    original = cents.astype(np.float64) / 100
+    stored = original.astype(np.float32).astype(np.float64)
+    mismatches += np.count_nonzero(
+        np.rint(stored * 100).astype(np.int64) != cents)
+    worst = max(worst, float(np.max(np.abs(stored - original))))
+print(mismatches, worst)
+```
+
+Mathematical justification: for finite nonnegative binary32 values below 2^17 (RM131,072), maximum spacing immediately below that boundary is 2^-7 RM = RM0.0078125; maximum correctly rounded source error there is RM0.00390625, strictly less than half a cent. If source values are known to be integral cents, and conversion to binary32 was correctly rounded, nearest-cent recovery in the proposed conservative RM0–99,999.99 interval is unambiguous. No such inference is valid for arbitrary fractional values. Boundary counterexample reproduced locally: RM131072.01 and RM131072.02 both map to binary32 131072.015625 (0x48000001). The original amount cannot be determined from those bits. Binary64 has much finer spacing but also requires a known source precision; it is not mathematically exact for every possible decimal.
+
+Decision proposed for approval:
+- Inspect Parquet logical/physical type, finite/nonfinite counts, nulls, sign/range, and apparent scale distribution using shortest round-trip conversion at actual stored width. Apparent scale is diagnostic only.
+- If publisher documentation or independently reliable source evidence establishes prices are integral cents, correct conversion and range are verified, adopt fixed-scale cent recovery (checked integer arithmetic and exact decimal output) or shortest-round-trip output verified equivalent to that recovery. The full monthly CSV comparison may then be skipped with recorded justification. If source precision is not independently established, retain bounded matched-release CSV lexical comparison; do not infer it from the same floats being tested.
+- If source is binary64, use the analogous spacing/error bound for the independently established scale and range. If native decimal type or authoritative decimal text is available, preserve exact decimal directly. Do not silently round, clamp or widen a source value; quarantine unsupported/ambiguous inputs until mapping is approved.
+- Verify the Rust conversion on the approved toolchains, exact stored-width round-trip bits, decimal boundaries, nonfinite/overflow cases and approved scale/range. Use synthetic 131072.01/131072.02 collision and fractional-scale examples as negative fixtures. No Rust conversion or physical PriceCatcher profile has been verified in this milestone.
+
+Reviewer plans to supply a local evidence report. No additional live requests or source activation are authorized by this amendment. This policy does not reduce the separate completeness, lookup-key, privacy, schema and connectivity gates.
+
 ## Bounded source profiling handoff
 
 Run from authorized network-enabled research environment, not DEV/STG production-like data store. Use isolated scratch storage; never commit raw upstream files, private addresses or credentials. Verify tool versions and dependencies before use. Proposed one complete artifact per listed P0 source; no parallel bulk fetch, no automatic retries, explicit per-file maximum 128 MiB initially and total budget 512 MiB; if exceeded stop and seek revised budget, do not treat a truncated file as complete. Set total request deadline (e.g. 120 s), connect timeout, bounded decode/memory. Request identity encoding, record headers and status, verify expected content/format, handle redirects only after HTTPS hostname allowlist and public-IP validation. Source quota 3/minute per API category conservative, one concurrent bulk transfer; record any Retry-After. Do not fetch full month twice unless CSV comparison needs separate approval within remaining budget. Use official URLs in registry. For weather first inspect documented limit=3 sample, then validate default response limits/pagination before deciding complete snapshot fetch; a sample cannot certify completeness.
