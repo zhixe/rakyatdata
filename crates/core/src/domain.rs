@@ -63,7 +63,7 @@ impl std::error::Error for DomainError {}
 pub struct DatasetId<'a>(&'a str);
 
 impl<'a> DatasetId<'a> {
-    /// Validate an ASCII identifier matching [a-z][a-z0-9_]*.
+    /// Validate an ASCII identifier matching `[a-z][a-z0-9_]*`.
     ///
     /// # Errors
     /// Rejects invalid grammar or lengths over [MAX_DATASET_ID_BYTES].
@@ -101,10 +101,9 @@ impl<'a> VersionId<'a> {
             return Err(DomainError::IdentifierTooLong);
         }
         if value.trim().is_empty()
-            || value.chars().any(|ch| {
-                let code = u32::from(ch);
-                ch.is_control() || (0xfdd0..=0xfdef).contains(&code) || code & 0xffff >= 0xfffe
-            })
+            || value
+                .chars()
+                .any(|ch| ch.is_control() || crate::is_noncharacter(ch))
         {
             return Err(DomainError::InvalidVersionId);
         }
@@ -117,6 +116,10 @@ impl<'a> VersionId<'a> {
     }
 }
 
+fn checked_code(value: i64) -> Result<i32, DomainError> {
+    i32::try_from(value).map_err(|_| DomainError::CodeOutOfRange)
+}
+
 /// Signed item code compatible with the frozen typed price API.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ItemCode(i32);
@@ -127,9 +130,7 @@ impl ItemCode {
     /// # Errors
     /// Returns [DomainError::CodeOutOfRange] on overflow.
     pub fn new(value: i64) -> Result<Self, DomainError> {
-        i32::try_from(value)
-            .map(Self)
-            .map_err(|_| DomainError::CodeOutOfRange)
+        checked_code(value).map(Self)
     }
 
     /// Return the exact signed code.
@@ -148,9 +149,7 @@ impl PremiseCode {
     /// # Errors
     /// Returns [DomainError::CodeOutOfRange] on overflow.
     pub fn new(value: i64) -> Result<Self, DomainError> {
-        i32::try_from(value)
-            .map(Self)
-            .map_err(|_| DomainError::CodeOutOfRange)
+        checked_code(value).map(Self)
     }
 
     /// Return the exact signed code.
