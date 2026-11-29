@@ -1,5 +1,7 @@
 # MVP source profiling: evidence and unresolved gates
 
+Historical handoff dated 2026-11-29. Follow-up: [owner-run October profile and independent report audit](source-profile-2026-10.md) supersedes the historical connectivity blocker; remaining gates are listed there. This document preserves the original research record.
+
 Date: 2026-11-29. Scope: read-only research, no source activation or production implementation. Approved identity/polling policy at abdc166, owner review https://github.com/zhixe/rakyatdata/pull/13#issuecomment-7252035370. Reviewer reproduced canonical vectors; accepted independent lookup datasets and 15-minute coalesced warning checks. The frozen API contract and registry remain unchanged.
 
 ## Evidence grading
@@ -113,4 +115,4 @@ A clean lexical scan can reduce work compared with full multiset reconciliation 
 
 ## Exit gate
 
-Partial progress only: current connectivity and complete physical artifact profiling remain blocked. Do not proceed to source activation on docs or cached JSON. Next review needs actual full-file evidence and live API samples from authorized network-enabled environment. No database, connector implementation, CI job, deployment, or new infrastructure created. No independent agent execution available; owner review required.
+At the time of this handoff, connectivity and complete physical artifact profiling were blocked in the sandbox. Owner-run evidence is now recorded in source-profile-2026-10.md; independent raw-byte reproduction, source-specific outstanding checks and activation approval remain pending. Do not proceed to source activation on docs or cached JSON. Next review needs actual full-file evidence and live API samples from authorized network-enabled environment. No database, connector implementation, CI job, deployment, or new infrastructure created. No independent agent execution available; owner review required.
