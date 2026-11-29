@@ -109,7 +109,11 @@ BEGIN
     END;
 
     BEGIN
-        INSERT INTO rakyatdata.source SELECT *
+        INSERT INTO rakyatdata.source
+            (dataset_id, source_id, access_url, source_type, cadence, verification,
+             evidence_date, config_revision)
+        SELECT dataset_id, source_id, 'https://example.invalid/changed-url',
+               source_type, cadence, verification, evidence_date, config_revision
         FROM rakyatdata.source WHERE dataset_id = 'synthetic_dataset';
         RAISE EXCEPTION 'duplicate source identity accepted';
     EXCEPTION WHEN unique_violation THEN
@@ -129,6 +133,46 @@ BEGIN
     EXCEPTION WHEN foreign_key_violation THEN
         NULL;
     END;
+
+    -- Check the actual primary key, not merely some unique constraint.
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conrelid = 'rakyatdata.source'::regclass
+          AND contype = 'p'
+          AND conkey = ARRAY[
+              (SELECT attnum FROM pg_attribute
+               WHERE attrelid = 'rakyatdata.source'::regclass AND attname = 'dataset_id'),
+              (SELECT attnum FROM pg_attribute
+               WHERE attrelid = 'rakyatdata.source'::regclass AND attname = 'source_id')
+          ]
+    ) THEN
+        RAISE EXCEPTION 'source primary key must be (dataset_id, source_id)';
+    END IF;
+
+    -- The schema denial must not mask leaked table privileges.
+    IF has_schema_privilege('catalogue_untrusted', 'rakyatdata', 'USAGE')
+        OR has_schema_privilege('catalogue_untrusted', 'rakyatdata', 'CREATE') THEN
+        RAISE EXCEPTION 'untrusted role has catalogue schema privilege';
+    END IF;
+    IF EXISTS (
+        SELECT 1
+        FROM pg_class AS relation
+        JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+        WHERE namespace.nspname = 'rakyatdata'
+          AND relation.relkind = 'r'
+          AND (
+              has_table_privilege('catalogue_untrusted', relation.oid, 'SELECT')
+              OR has_table_privilege('catalogue_untrusted', relation.oid, 'INSERT')
+              OR has_table_privilege('catalogue_untrusted', relation.oid, 'UPDATE')
+              OR has_table_privilege('catalogue_untrusted', relation.oid, 'DELETE')
+              OR has_table_privilege('catalogue_untrusted', relation.oid, 'TRUNCATE')
+              OR has_table_privilege('catalogue_untrusted', relation.oid, 'REFERENCES')
+              OR has_table_privilege('catalogue_untrusted', relation.oid, 'TRIGGER')
+          )
+    ) THEN
+        RAISE EXCEPTION 'untrusted role has catalogue table privilege';
+    END IF;
 
     IF NOT EXISTS (
         SELECT 1 FROM pg_indexes
