@@ -23,11 +23,13 @@ Names are proposed physical identifiers in snake_case. All timestamps are timest
 | quality_report | dataset_id, run_id | FK run; nullable version_id composite FK; checked_at, status, structured checks; passed requires version, failed/quarantined require null; provisional results remain internal until finalized |
 | current_version | dataset_id | composite FK (dataset_id, version_id), generation bigint >0, updated_at |
 | export_revision | dataset_id, export_revision | composite FK dataset_version; format enum csv/ndjson/parquet, serializer/config fingerprint, SHA-256 FK, immutable media type and creation time; UNIQUE(dataset_id, version_id, format, export_revision) for pointer FK |
-| current_export | dataset_id, version_id, format | composite FK (dataset_id, version_id, format, export_revision), updated_at; one current revision per format |
+| current_export | dataset_id, version_id, format | composite FK (dataset_id, version_id, format, export_revision), generation bigint >0, updated_at; one current revision per format |
 | export_job | job_id | FK dataset_version, format, serializer/config fingerprint, job state and fencing fields; unique logical export work identity |
 | event_counter | singleton_id | CHECK singleton_id=1; transactional last_sequence bigint; initialize once in migration |
 | event_outbox | sequence | unique opaque event_id, dataset_id, version_id, nullable previous_version_id, changed_at, reason; composite FKs to versions; immutable payload snapshot including schema fingerprint and logical manifest URL |
-| cache_retention | representation_kind, representation_id | retain_until, eligibility policy revision; model actual representation identity, not URL alias; validate reference with typed FK tables during physical design |
+| artifact_hold | sha256, hold_id | FK blob, owner, fence, purpose, expires_at; protects staging and active reads |
+| cache_retention | representation_kind, representation_id | retain_until, eligibility policy revision; model actual representation identity, not URL alias; use typed FK tables during physical design |
+| backup_hold | backup_id, sha256 | FK blob, retention expiry; protects coordinated backups |
 | operation_receipt | operation_id | operation kind, request fingerprint, result version/revision/event identity, committed_at; unique idempotency identity for ambiguous commit retries |
 
 Separate restricted views/projections for API catalogue, logical manifests, export discovery and public quality. Internal artifact keys and diagnostics never flow into public DTOs. API storage adapter may need private lookup by authorized export identity; grant only the minimal read interface, not unrestricted raw provenance or job tables. Mutable operational state is not part of immutable version payload. Store approval status and disablement separately from historical provenance. Do not equate source modification timestamps with observation coverage.
