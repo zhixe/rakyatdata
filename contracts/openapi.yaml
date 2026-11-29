@@ -370,6 +370,12 @@
           },
           {
             "$ref": "#/components/parameters/query_format"
+          },
+          {
+            "$ref": "#/components/parameters/header_Range_alias"
+          },
+          {
+            "$ref": "#/components/parameters/header_If_Range_alias"
           }
         ],
         "responses": {
@@ -398,7 +404,7 @@
             "$ref": "#/components/responses/503_UNAVAILABLE"
           }
         },
-        "description": "Resolve current export for selected dataset version and format; 307 temporary same-origin redirect. Anonymous explicit-version alias may cache privately for 30 seconds; latest uses private, no-cache; keyed requests no-store. Range and If-Range are rejected with 400 on this discovery endpoint; clients obtain Location first then request byte ranges directly on revision URL. No legacy direct download path."
+        "description": "Resolve current export for selected dataset version and format; 307 temporary same-origin redirect. Anonymous explicit-version alias may cache privately for 30 seconds; latest uses private, no-cache; keyed requests no-store. Range and If-Range are ignored for redirect resolution and do not cause 400; clients may follow the redirect with range headers. For safe resume, reuse the original revision URL or send the original strong ETag in If-Range on the target; a bare Range against a mutable alias does not guarantee byte identity. Never append a full 200 response to partial bytes. No legacy direct download path."
       }
     },
     "/graphql": {
@@ -603,7 +609,7 @@
             "$ref": "#/components/responses/503_UNAVAILABLE"
           }
         },
-        "description": "Serve pre-materialized bytes for an immutable export revision, bound to dataset, version and format. Only Parquet supports ranges; identity coding. Strong ETag and If-Range apply to these exact bytes. Anonymous retention-approved revisions may use public one-year caching; credentials bypass shared lookup and storage; Vary is advisory. No live serialization."
+        "description": "Serve pre-materialized bytes for an immutable export revision, bound to dataset, version and format. Only Parquet supports ranges; identity coding. Strong ETag and If-Range apply to these exact bytes. Anonymous retention-approved revisions may use public one-year caching; credentials bypass shared lookup and storage; Vary is advisory. No live serialization. Full and partial responses include a stable safe attachment filename. A failed If-Range condition returns full 200 of the selected revision, which must replace rather than append to partial data."
       }
     },
     "/v1/datasets/{id}/exports": {
@@ -1436,6 +1442,15 @@
           ]
         },
         "description": "30 seconds only for anonymous explicit-version discovery; latest revalidates, keyed requests no-store"
+      },
+      "Content_Disposition_Export": {
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^attachment; filename=\"[A-Za-z0-9_-]+\\.(csv|ndjson|parquet)\"$"
+        },
+        "example": "attachment; filename=\"pricecatcher-v1-r3.parquet\"",
+        "description": "Stable ASCII attachment filename derived from validated dataset, version, revision and format identifiers. No path separators, control characters, raw untrusted header text or storage keys. Sanitize opaque identifiers deterministically."
       }
     },
     "parameters": {
@@ -1611,6 +1626,22 @@
           "pattern": "^[A-Za-z0-9_-]+$"
         },
         "description": "Immutable representation identifier scoped to dataset"
+      },
+      "header_Range_alias": {
+        "name": "Range",
+        "in": "header",
+        "schema": {
+          "type": "string"
+        },
+        "description": "Accepted but ignored while resolving the 307 redirect; no bytes served."
+      },
+      "header_If_Range_alias": {
+        "name": "If-Range",
+        "in": "header",
+        "schema": {
+          "type": "string"
+        },
+        "description": "Accepted but ignored on the 307; evaluated only on the target revision request."
       }
     },
     "responses": {
@@ -2315,6 +2346,9 @@
           },
           "X-Export-Revision": {
             "$ref": "#/components/headers/X_Export_Revision"
+          },
+          "Content-Disposition": {
+            "$ref": "#/components/headers/Content_Disposition_Export"
           }
         },
         "content": {
@@ -2374,6 +2408,9 @@
           },
           "X-Export-Revision": {
             "$ref": "#/components/headers/X_Export_Revision"
+          },
+          "Content-Disposition": {
+            "$ref": "#/components/headers/Content_Disposition_Export"
           }
         },
         "content": {
