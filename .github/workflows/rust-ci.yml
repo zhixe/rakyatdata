@@ -68,7 +68,7 @@ jobs:
   catalogue-db:
     name: PostgreSQL 18 catalogue
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - name: Check out reviewed revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -78,5 +78,13 @@ jobs:
       - name: Install PostgreSQL 18 from PGDG
         run: bash scripts/install-postgresql-ci.sh
 
-      - name: Apply migration and test disposable database
-        run: bash scripts/test-catalogue-db.sh
+      - name: Install matching SQLx CLI
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          cargo +1.100.1 install sqlx-cli --version '=0.9.1' --locked --no-default-features --features postgres,rustls
+          cargo sqlx --version
+
+      # Temporary candidate generation fails if the committed artifacts differ.
+      # Switch to sqlx-check after committing the actual generated files.
+      - name: Apply migration and generate SQLx acceptance candidates
+        run: bash scripts/test-catalogue-db.sh sqlx-bootstrap
