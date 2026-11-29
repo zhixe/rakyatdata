@@ -4,7 +4,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 pg_bin="${PG_BIN:-/usr/lib/postgresql/16/bin}"
-scratch="$(mktemp -d)"
+scratch="$(mktemp -d /tmp/rakyatdata-ci.XXXXXXXX)"
 trap 'if [[ -f "$scratch/data/postmaster.pid" ]]; then "$pg_bin/pg_ctl" -D "$scratch/data" -m fast -w stop; fi; rm -rf -- "$scratch"' EXIT
 
 mkdir -m 700 "$scratch/socket"
@@ -13,11 +13,14 @@ mkdir -m 700 "$scratch/socket"
     -o "-c listen_addresses='' -c unix_socket_directories=$scratch/socket -c unix_socket_permissions=0700" \
     -w start
 
+# Discard inherited libpq settings, including PGHOSTADDR and service files.
+for name in ${!PG@}; do
+    unset "$name"
+done
 export PGHOST="$scratch/socket"
 export PGPORT=5432
 export PGUSER="$(id -un)"
 export PGDATABASE=postgres
-unset PGPASSWORD PGSERVICE PGSERVICEFILE PGOPTIONS
 
 psql=("$pg_bin/psql" -X -v ON_ERROR_STOP=1)
 "${psql[@]}" -c 'SELECT version()'
