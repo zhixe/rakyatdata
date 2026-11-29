@@ -1,3 +1,5 @@
 # API contracts
 
 Draft, not live. REST GET /v1/datasets, /v1/agencies and /v1/datasets/{id}/{records,schema,versions,freshness,quality,download}; dataset metadata at /v1/datasets/{id}. GraphQL POST /graphql; typed domain queries, shared query service. Cursor binds dataset version, filter and sort; reject mismatch. Default 100, maximum 1000 proposed. Record pages include data, metadata (source, publisher, license, version_id, freshness), next_cursor and request_id. REST /v1/prices mirrors typed GraphQL prices. See contracts/README.md. RFC 9457 errors: 400 invalid filter, 404 unknown dataset, 409 incompatible cursor, 429 limit, 503 unavailable. Never silently substitute latest snapshot. WebSocket contract specified, implementation deferred; reconnect by event ID or full resync. OpenAPI/SDL generation and compatibility tests required before release.
+
+Export discovery: GET /v1/datasets/{id}/exports?version=X and GraphQL exports list current representations. /download resolves to a 307 revision URL; GET /v1/datasets/{id}/exports/{export_revision} alone serves bytes and ranges. Logical manifest excludes exports. See storage-export-revisions.md.
