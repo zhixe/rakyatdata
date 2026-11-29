@@ -27,13 +27,13 @@
     {
       "code": "RATE_LIMITED",
       "http": 429,
-      "websocket": 1013,
+      "websocket": 4429,
       "type": "urn:rakyatdata:problem:rate-limited"
     },
     {
       "code": "UNAVAILABLE",
       "http": 503,
-      "websocket": 1013,
+      "websocket": 4503,
       "type": "urn:rakyatdata:problem:unavailable"
     },
     {
@@ -41,6 +41,30 @@
       "http": 416,
       "websocket": null,
       "type": "urn:rakyatdata:problem:range-not-satisfiable"
+    },
+    {
+      "code": "INVALID_API_KEY",
+      "http": 401,
+      "websocket": null,
+      "type": "urn:rakyatdata:problem:invalid-api-key"
+    },
+    {
+      "code": "DATASET_DISABLED",
+      "http": 403,
+      "websocket": null,
+      "type": "urn:rakyatdata:problem:dataset-disabled"
+    },
+    {
+      "code": "UNSUPPORTED_FORMAT",
+      "http": 400,
+      "websocket": null,
+      "type": "urn:rakyatdata:problem:unsupported-format"
+    },
+    {
+      "code": "SLOW_CONSUMER",
+      "http": null,
+      "websocket": 4408,
+      "type": null
     }
   ]
 }
