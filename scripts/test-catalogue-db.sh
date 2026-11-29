@@ -2,6 +2,11 @@
 # Run the initial migration against an isolated, disposable PostgreSQL cluster.
 set -euo pipefail
 
+mode="${1:-constraints}"
+case "$mode" in
+    constraints|sqlx-bootstrap|sqlx-check) ;;
+    *) echo "Unsupported catalogue test mode" >&2; exit 2 ;;
+esac
 root="$(cd "$(dirname "$0")/.." && pwd)"
 pg_bin="${PG_BIN:-/usr/lib/postgresql/18/bin}"
 scratch="$(mktemp -d /tmp/rakyatdata-ci.XXXXXXXX)"
@@ -51,3 +56,42 @@ export PGDATABASE=rakyatdata_ci
 remaining="$("${psql[@]}" -Atc 'SELECT count(*) FROM rakyatdata.dataset')"
 [[ "$remaining" == 0 ]] || { echo "Fixture rollback failed" >&2; exit 1; }
 echo "Catalogue migration, constraints, privileges and fixture rollback passed."
+
+if [[ "$mode" == constraints ]]; then
+    exit 0
+fi
+
+# Only the disposable cluster receives the reader role and synthetic data.
+"${psql[@]}" -f "$root/tests/database/sqlx-catalogue.sql"
+cd "$root"
+export RAKYATDATA_TEST_SOCKET="$PGHOST"
+# Explicit socket host overrides TCP; trust is confined to the private socket.
+export DATABASE_URL="postgresql://catalogue_reader@localhost/rakyatdata_ci?host=$PGHOST&sslmode=disable"
+unset SQLX_OFFLINE_DIR
+export SQLX_OFFLINE=false
+
+if [[ "$mode" == sqlx-bootstrap ]]; then
+    cargo metadata --format-version 1 >/dev/null
+    echo "BEGIN GENERATED Cargo.lock"
+    cat Cargo.lock
+    echo "END GENERATED Cargo.lock"
+    cargo sqlx prepare --workspace -- --locked --all-targets --all-features
+    for file in .sqlx/query-*.json; do
+        echo "BEGIN GENERATED $file"
+        cat "$file"
+        echo "END GENERATED $file"
+    done
+else
+    cargo sqlx prepare --check --workspace -- --locked --all-targets --all-features
+fi
+
+export SQLX_OFFLINE=true
+cargo test --locked --offline -p rakyatdata-metadata --test catalogue -- --ignored
+
+# Candidate generation is NOT an acceptance bypass: uncommitted generated
+# files fail the required database check, including untracked query metadata.
+git diff --exit-code -- Cargo.lock .sqlx
+if [[ -n "$(git status --porcelain --untracked-files=all -- Cargo.lock .sqlx)" ]]; then
+    echo "Commit reviewed generated lockfile and query metadata before merge" >&2
+    exit 1
+fi
