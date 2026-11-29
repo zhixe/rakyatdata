@@ -26,3 +26,5 @@
 - Revised initial PostgreSQL target from 16 to 18 after review; CI installs signed PGDG packages with verified repository key, enforces major 18 and reruns unchanged catalogue migration and strengthened fixtures. New CI and required-check transition pending; SQLx adapter follows.
 
 - Introduced read-only SQLx catalogue lookup, internal core projection and isolated restricted-reader integration test. Draft CI generates actual lockfile/query metadata; acceptance blocked pending committed generated files, online prepare-check and both locked Rust lanes.
+
+- Added shared catalogue read port and application service with validated IDs, distinct not-found/unavailable errors and no backend diagnostics in results. PostgreSQL adapter now implements the port; five new core tests and extended isolated integration coverage pending CI. SQL query, generated metadata and dependencies unchanged.
