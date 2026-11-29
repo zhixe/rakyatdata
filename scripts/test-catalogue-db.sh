@@ -3,7 +3,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-pg_bin="${PG_BIN:-/usr/lib/postgresql/16/bin}"
+pg_bin="${PG_BIN:-/usr/lib/postgresql/18/bin}"
 scratch="$(mktemp -d /tmp/rakyatdata-ci.XXXXXXXX)"
 trap 'if [[ -f "$scratch/data/postmaster.pid" ]]; then "$pg_bin/pg_ctl" -D "$scratch/data" -m fast -w stop; fi; rm -rf -- "$scratch"' EXIT
 
@@ -25,8 +25,8 @@ export PGDATABASE=postgres
 psql=("$pg_bin/psql" -X -v ON_ERROR_STOP=1)
 "${psql[@]}" -c 'SELECT version()'
 server_version="$("${psql[@]}" -Atc 'SHOW server_version_num')"
-if [[ "$server_version" -lt 160000 || "$server_version" -ge 170000 ]]; then
-    echo "Expected PostgreSQL major 16" >&2
+if [[ "$server_version" -lt 180000 || "$server_version" -ge 190000 ]]; then
+    echo "Expected PostgreSQL major 18" >&2
     exit 1
 fi
 "${psql[@]}" -c 'CREATE ROLE catalogue_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE'
