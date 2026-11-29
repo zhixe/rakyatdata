@@ -1,0 +1,71 @@
+# MVP source profiling: evidence and unresolved gates
+
+Date: 2026-11-29. Scope: read-only research, no source activation or production implementation. Approved identity/polling policy at abdc166, owner review https://github.com/zhixe/rakyatdata/pull/13#issuecomment-7252035370. Reviewer reproduced canonical vectors; accepted independent lookup datasets and 15-minute coalesced warning checks. The frozen API contract and registry remain unchanged.
+
+## Evidence grading
+
+D = official documentation (logical schema); C = cached endpoint response inspected through web retrieval, not live connectivity; P = complete physical artifact inspected and hashed. Only P plus successful current connectivity, coverage checks, license/privacy review and explicit approval may support activation. None of the eight P0 entries reached P in this session.
+
+| Source | Evidence | Outstanding physical checks |
+|---|---|---|
+| datasets | D | Parquet schema, id uniqueness/non-null, field widths, missing coverage years |
+| pricecatcher | D | float precision/scale, date representation, code widths, nulls, duplicate multiplicity and month coverage |
+| lookup_item | D | full key uniqueness, sentinel, conflicting labels, nulls |
+| lookup_premise | D | full key uniqueness, sentinel, conflicting attributes, privacy |
+| blood_donations | D | date/type physical representation, count range, duplicates and coverage |
+| weather_forecast | D | response array/pagination, nested fields, nulls, date coverage |
+| weather_warning | D+C | live complete response, pagination, timestamp timezone and applicability |
+| earthquake_warning | D | numeric representation, timestamp consistency, nulls, visibility and pagination |
+
+Direct requests from research container (Python requests, one attempted GET per URL, no redirects, 3 s connect / 5 s read timeout):
+| UTC attempt | URL | Outcome |
+|---|---|---|
+| 06:47:17 | https://api.data.gov.my/weather/warning | DNS resolution failure before HTTP |
+| 06:47:22 | https://storage.data.gov.my/pricecatcher/lookup_item.csv | DNS resolution failure before HTTP |
+| 06:47:22 | https://storage.data.gov.my/healthcare/blood_donations.parquet | DNS resolution failure before HTTP |
+
+No HTTP status, byte count, checksum or schema was obtained for these attempts. Failure is local environment evidence, not an upstream outage claim. PyArrow and DuckDB unavailable in container. Web retrieval of lookup_item.csv reported unsupported text/csv; forecast, earthquake and sample blood API URLs inaccessible through web retrieval. Do not substitute web crawler errors for upstream HTTP status. No repeated downloads attempted.
+
+## Documented mappings (candidates only)
+
+- Catalogue: official https://data.gov.my/data-catalogue/datasets lists id, date_created, title_en, category_en, subcategory_en, title_bm, category_bm, subcategory_bm, source, frequency, geography, demography, dataset_begin, dataset_end. Years documented integers; actual nullability and types pending. Earlier shorthand first_year/last_year is not the documented field name. Do not split publisher strings into invented agency identifiers; map approved registry explicitly.
+- PriceCatcher: https://data.gov.my/data-catalogue/pricecatcher documents date, premise_code, item_code, price (RM float). Search snapshot displayed coverage through Nov 28 and next release Nov 30, 2026; not independently verified as current. No row key guarantee. Retain duplicate multiplicity and codes. Item/premise lookup docs https://data.gov.my/data-catalogue/lookup_item and https://data.gov.my/data-catalogue/lookup_premise document join keys, not full-file uniqueness. No fact rewrite for independent lookup changes.
+- Blood donations: https://data.gov.my/data-catalogue/blood_donations documents date, blood_type, donations. Candidate key (date,blood_type) needs full verification. All is an aggregate category, not an additional blood group. Source covers approximately 80% through 22 main collection sites; not a census.
+- Forecast: https://developer.data.gov.my/realtime-api/weather documents location.location_id and location.location_name, date, morning_forecast, afternoon_forecast, night_forecast, summary_forecast, summary_when, min_temp, max_temp. Proposed flatten nested location to scalar fields under reviewed schema. Location identifier prefixes St/Rc/Ds/Tn/Dv; preserve native IDs and original Malay strings. Candidate (location_id,date) key unverified; min/max integer Celsius documented.
+- Warning: same docs describe warning_issue.issued/title_bm/title_en, valid_from, valid_to, heading/text/instruction in en and bm. Flatten only named fields under explicit schema. No issue timestamp-only uniqueness assumption.
+- Earthquake: same docs describe utcdatetime, localdatetime, lat, lon, depth, location, location_original, n_distancemas, n_distancerest, nbm_distancemas, nbm_distancerest, magdefault, magtypedefault, status, visible, lat_vector, lon_vector. Documented UTC/local offset +08:00 for earthquake times; verify consistency and physical types. Coordinate, depth and magnitude floats require reviewed conversion; do not reuse money scale. Preserve visibility/status; semantics for publication need approval.
+
+### Cached warning response: concrete findings
+
+Web retrieval of https://api.data.gov.my/weather/warning/ on Nov 29 returned a cached JSON array with July 19–20, 2026 issue timestamps (crawler reported four months old). Five records visible in retrieved text; not a live sample or proof of complete response. Observed nested warning_issue fields, multiple records sharing issued timestamp, nullable instruction_en and instruction_bm, and a No Advisory entry with null valid_from and valid_to. Timestamp strings lacked explicit offset. Therefore:
+- Do not infer uniqueness from issue timestamp or title. Keep row multiplicity.
+- Null validity dates must remain null, never default to epoch or infinity. No Advisory is not the same as an empty array or transport failure.
+- Do not assign UTC to offset-free warning timestamps without publisher timezone evidence; preserve raw strings and block normalized timestamp activation until resolved.
+- Never represent cached historical warnings as current. No warning service SLA.
+
+Source: official weather documentation above and historical endpoint retrieval. No raw response file/checksum, exact HTTP retrieval time or complete row count certified. This is shape evidence only.
+
+## Decimal decision: defend exactness without premature rounding
+
+Synthetic Python struct/decimal experiment in current container:
+| Decimal input | IEEE binary32 exact value | IEEE binary64 exact value |
+|---|---|---|
+| 0.1 | 0.100000001490116119384765625 | 0.1000000000000000055511151231257827021181583404541015625 |
+| 3.5 | 3.5 | 3.5 |
+| 12.34 | 12.340000152587890625 | 12.339999999999999857891452847979962825775146484375 |
+| 1.005 | 1.00499999523162841796875 | 1.004999999999999893418589635984962825775146484375 |
+| 9999.99 | 9999.990234375 | 9999.989999999999781721271574497222900390625 |
+
+Reproduce: Decimal.from_float(struct.unpack('>f', struct.pack('>f', float(s)))[0]) and Decimal.from_float(float(s)). These are synthetic numbers, not measured PriceCatcher rows. Binary float does not prove currency scale. Reject universal two-decimal rounding, exact binary expansion as a public currency representation, or an arbitrary epsilon. Compare actual Parquet width with official CSV lexical values for stable matching releases; measure precision/scale distribution, float round-trip mismatches and ties. If CSV is authoritative and compatible, parse decimals losslessly from text; if only float is reliable, agree on width-aware conversion, explicit scale and rounding, overflow and nonfinite handling, with source-backed evidence. Freeze transform revision only after approval. Preserve raw evidence; no live normalization enabled.
+
+## Bounded source profiling handoff
+
+Run from authorized network-enabled research environment, not DEV/STG production-like data store. Use isolated scratch storage; never commit raw upstream files, private addresses or credentials. Verify tool versions and dependencies before use. Proposed one complete artifact per listed P0 source; no parallel bulk fetch, no automatic retries, explicit per-file maximum 128 MiB initially and total budget 512 MiB; if exceeded stop and seek revised budget, do not treat a truncated file as complete. Set total request deadline (e.g. 120 s), connect timeout, bounded decode/memory. Request identity encoding, record headers and status, verify expected content/format, handle redirects only after HTTPS hostname allowlist and public-IP validation. Source quota 3/minute per API category conservative, one concurrent bulk transfer; record any Retry-After. Do not fetch full month twice unless CSV comparison needs separate approval within remaining budget. Use official URLs in registry. For weather first inspect documented limit=3 sample, then validate default response limits/pagination before deciding complete snapshot fetch; a sample cannot certify completeness.
+
+Once bytes are complete, use pinned PyArrow or DuckDB research tools (not runtime dependencies) to inspect Parquet physical/logical schema, metadata rows and row groups, null counts, min/max and nonfinite counts; stream batches for full profiles or use bounded spill. Compute SHA-256 over exact bytes. Compare metadata counts against full scan; explicitly distinguish samples from full-file results. For lookup keys count total, nulls, distinct non-null, duplicate groups, conflicting attribute groups and -1 rows without dumping addresses. For facts measure duplicates by complete normalized row and candidate grain separately, dates within month, code ranges and unmatched rates using independently pinned full lookup files. Blood: verify per-date categories and coverage; compare all vs component sums only as diagnostic. Weather: inspect complete shape, nullability, unexpected fields, offset/time validity and response coverage. Never infer missing records or warning expiry from samples.
+
+Return a compact evidence report per source: requested/final URL, UTC start/end, HTTP status, media/encoding/ETag/Last-Modified, complete flag, bytes/SHA-256, tool versions, physical schema, scanned and metadata row count, aggregate checks, privacy notes, conditional-request result, failure stage and explicit unverified items. Do not report hash for incomplete artifacts as complete hash. No access credentials or raw premise addresses in shared evidence. Recheck license and publisher evidence; review timezone, decimal mapping and quality thresholds; keep all connectors disabled until owner approves.
+
+## Exit gate
+
+Partial progress only: current connectivity and complete physical artifact profiling remain blocked. Do not proceed to source activation on docs or cached JSON. Next review needs actual full-file evidence and live API samples from authorized network-enabled environment. No database, connector implementation, CI job, deployment, or new infrastructure created. No independent agent execution available; owner review required.
