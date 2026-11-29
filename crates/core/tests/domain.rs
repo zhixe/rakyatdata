@@ -24,7 +24,13 @@ fn exact_decimal(cents: i64) -> String {
 
 #[test]
 fn dataset_id_grammar_and_length() {
-    for value in ["a", "pricecatcher", "lookup_item", "a0_", "weather_forecast"] {
+    for value in [
+        "a",
+        "pricecatcher",
+        "lookup_item",
+        "a0_",
+        "weather_forecast",
+    ] {
         assert_eq!(DatasetId::new(value).unwrap().as_str(), value);
     }
     for value in ["", "A", "_x", "1x", "a-b", "a b", "é", "a\n", "a/b"] {
@@ -155,7 +161,7 @@ fn recovery_rejects_invalid_values_and_mismatched_artifact() {
             Err(DomainError::NegativePrice)
         );
     }
-    for value in [0.001, 0.105, 3.14159, f64::from_bits(0.1_f64.to_bits() + 1)] {
+    for value in [0.001, 0.105, 1.2345, f64::from_bits(0.1_f64.to_bits() + 1)] {
         assert_eq!(
             policy.recover(&SOURCE_HASH, value),
             Err(DomainError::NonCentRepresentation)
