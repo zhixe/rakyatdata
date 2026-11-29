@@ -84,7 +84,8 @@ jobs:
           cargo +1.100.1 install sqlx-cli --version '=0.9.1' --locked --no-default-features --features postgres,rustls
           cargo sqlx --version
 
-      # Temporary candidate generation fails if the committed artifacts differ.
-      # Switch to sqlx-check after committing the actual generated files.
-      - name: Apply migration and generate SQLx acceptance candidates
-        run: bash scripts/test-catalogue-db.sh sqlx-bootstrap
+      - name: Fetch committed locked graph
+        run: cargo fetch --locked
+
+      - name: Apply migration and verify SQLx metadata and reader
+        run: bash scripts/test-catalogue-db.sh sqlx-check
