@@ -1,0 +1,23 @@
+"""Draft only; no live endpoint. Dates are ISO 8601 calendar dates."""
+scalar Date
+scalar DateTime
+"""Exact decimal serialized as a string."""
+scalar Decimal
+scalar JSON
+enum FreshnessStatus { FRESH DELAYED FAILED QUARANTINED UNKNOWN }
+type Freshness { status: FreshnessStatus!, retrievedAt: DateTime, sourcePublishedAt: DateTime }
+type Dataset { id: ID!, publisher: String!, source: String!, license: String, enabled: Boolean!, currentVersion: ID }
+type Provenance { datasetId: ID!, versionId: ID!, source: String!, publisher: String!, license: String!, freshness: Freshness! }
+type DatasetPage { data: [Dataset!]!, nextCursor: String, requestId: ID! }
+type RecordPage { data: [JSON!]!, metadata: Provenance!, nextCursor: String, requestId: ID! }
+type PriceRecord { date: Date!, premiseCode: Int!, itemCode: Int!, price: Decimal! }
+type PricePage { data: [PriceRecord!]!, metadata: Provenance!, nextCursor: String, requestId: ID! }
+enum FilterOperator { EQ NE LT LTE GT GTE IN }
+input Filter { field: String!, operator: FilterOperator!, value: JSON! }
+input PriceFilter { from: Date, to: Date, premiseCode: Int, itemCode: Int }
+type Query {
+  datasets(limit: Int = 100, cursor: String): DatasetPage!
+  dataset(id: ID!): Dataset
+  records(id: ID!, version: ID, limit: Int = 100, cursor: String, filters: [Filter!], sort: String): RecordPage!
+  prices(version: ID, limit: Int = 100, cursor: String, filter: PriceFilter): PricePage!
+}
