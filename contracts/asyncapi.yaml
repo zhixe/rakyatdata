@@ -9,11 +9,11 @@
     "datasetEvents": {
       "address": "/v1/events",
       "messages": {
-        "published": {
-          "$ref": "#/components/messages/Published"
+        "currentChanged": {
+          "$ref": "#/components/messages/CurrentChanged"
         }
       },
-      "description": "Server sends committed publication events; reconnect and resync rules in docs/event-delivery.md.",
+      "description": "Committed current-pointer changes. Application close codes: 4409 RESYNC_REQUIRED, 4408 SLOW_CONSUMER, 4429 RATE_LIMITED, 4503 UNAVAILABLE. See docs/event-delivery.md.",
       "bindings": {
         "ws": {
           "method": "GET",
@@ -31,21 +31,21 @@
     }
   },
   "operations": {
-    "receivePublications": {
+    "sendCurrentChanges": {
       "action": "send",
       "channel": {
         "$ref": "#/channels/datasetEvents"
       },
       "messages": [
         {
-          "$ref": "#/channels/datasetEvents/messages/published"
+          "$ref": "#/channels/datasetEvents/messages/currentChanged"
         }
       ]
     }
   },
   "components": {
     "messages": {
-      "Published": {
+      "CurrentChanged": {
         "name": "dataset.current_changed",
         "contentType": "application/json",
         "payload": {

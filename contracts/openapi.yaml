@@ -83,41 +83,188 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
               }
             }
           },
           "400": {
-            "description": "Invalid request",
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:invalid-request"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_API_KEY",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "const": "ApiKey realm=\"RakyatData\""
+                },
+                "description": ""
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:invalid-api-key"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "404": {
-            "description": "Unknown resource",
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:not-found"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "409": {
-            "description": "Snapshot or cursor conflict",
+            "description": "SNAPSHOT_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:snapshot-conflict"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "429": {
-            "description": "Rate limit exceeded",
+            "description": "RATE_LIMITED",
             "headers": {
               "Retry-After": {
                 "schema": {
@@ -141,22 +288,78 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
               }
             },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:rate-limited"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "503": {
-            "description": "Service unavailable",
+            "description": "UNAVAILABLE",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:unavailable"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -255,41 +458,188 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
               }
             }
           },
           "400": {
-            "description": "Invalid request",
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:invalid-request"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_API_KEY",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "const": "ApiKey realm=\"RakyatData\""
+                },
+                "description": ""
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:invalid-api-key"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "404": {
-            "description": "Unknown resource",
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:not-found"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "409": {
-            "description": "Snapshot or cursor conflict",
+            "description": "SNAPSHOT_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:snapshot-conflict"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "429": {
-            "description": "Rate limit exceeded",
+            "description": "RATE_LIMITED",
             "headers": {
               "Retry-After": {
                 "schema": {
@@ -313,22 +663,78 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
               }
             },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:rate-limited"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "503": {
-            "description": "Service unavailable",
+            "description": "UNAVAILABLE",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:unavailable"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -391,41 +797,188 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
               }
             }
           },
           "400": {
-            "description": "Invalid request",
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:invalid-request"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_API_KEY",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "const": "ApiKey realm=\"RakyatData\""
+                },
+                "description": ""
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:invalid-api-key"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "404": {
-            "description": "Unknown resource",
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:not-found"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "409": {
-            "description": "Snapshot or cursor conflict",
+            "description": "SNAPSHOT_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:snapshot-conflict"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "429": {
-            "description": "Rate limit exceeded",
+            "description": "RATE_LIMITED",
             "headers": {
               "Retry-After": {
                 "schema": {
@@ -449,22 +1002,78 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
               }
             },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:rate-limited"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "503": {
-            "description": "Service unavailable",
+            "description": "UNAVAILABLE",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:unavailable"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -539,6 +1148,13 @@
               "type": "string"
             },
             "description": "Comma-separated allowlisted fields, optional minus for descending"
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -561,9 +1177,6 @@
                         "null"
                       ]
                     },
-                    "request_id": {
-                      "type": "string"
-                    },
                     "metadata": {
                       "$ref": "#/components/schemas/Provenance"
                     }
@@ -571,7 +1184,6 @@
                   "required": [
                     "data",
                     "next_cursor",
-                    "request_id",
                     "metadata"
                   ],
                   "additionalProperties": false
@@ -596,41 +1208,266 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "private, no-cache"
+                  ]
+                },
+                "description": "Mutable catalogue, cursor or freshness representation always revalidates."
+              },
+              "ETag": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Validator of complete stable response representation"
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified after authorization and quota checks",
+            "headers": {
+              "ETag": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Validator of complete stable response representation"
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "private, no-cache"
+                  ]
+                },
+                "description": "Mutable catalogue, cursor or freshness representation always revalidates."
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
               }
             }
           },
           "400": {
-            "description": "Invalid request",
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:invalid-request"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_API_KEY",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "const": "ApiKey realm=\"RakyatData\""
+                },
+                "description": ""
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:invalid-api-key"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "DATASET_DISABLED",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:dataset-disabled"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "404": {
-            "description": "Unknown resource",
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:not-found"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "409": {
-            "description": "Snapshot or cursor conflict",
+            "description": "SNAPSHOT_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:snapshot-conflict"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "429": {
-            "description": "Rate limit exceeded",
+            "description": "RATE_LIMITED",
             "headers": {
               "Retry-After": {
                 "schema": {
@@ -654,22 +1491,78 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
               }
             },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:rate-limited"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "503": {
-            "description": "Service unavailable",
+            "description": "UNAVAILABLE",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:unavailable"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -717,14 +1610,10 @@
                   "properties": {
                     "data": {
                       "$ref": "#/components/schemas/DatasetSchema"
-                    },
-                    "request_id": {
-                      "type": "string"
                     }
                   },
                   "required": [
-                    "data",
-                    "request_id"
+                    "data"
                   ],
                   "additionalProperties": false
                 }
@@ -750,52 +1639,266 @@
                 }
               },
               "ETag": {
+                "required": true,
                 "schema": {
                   "type": "string"
-                }
+                },
+                "description": "Validator of complete stable response representation"
               },
               "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "private, max-age=86400, immutable",
+                    "private, no-cache"
+                  ]
+                },
+                "description": "Explicit version uses immutable policy only for retained stable representations; latest alias revalidates."
+              },
+              "X-Request-ID": {
+                "required": true,
                 "schema": {
                   "type": "string"
-                }
+                },
+                "description": ""
               }
             }
           },
           "304": {
-            "description": "Not modified"
+            "description": "Not modified after authorization and quota checks",
+            "headers": {
+              "ETag": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Validator of complete stable response representation"
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "private, max-age=86400, immutable",
+                    "private, no-cache"
+                  ]
+                },
+                "description": "Explicit version uses immutable policy only for retained stable representations; latest alias revalidates."
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            }
           },
           "400": {
-            "description": "Invalid request",
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:invalid-request"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_API_KEY",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "const": "ApiKey realm=\"RakyatData\""
+                },
+                "description": ""
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:invalid-api-key"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "DATASET_DISABLED",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:dataset-disabled"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "404": {
-            "description": "Unknown resource",
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:not-found"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "409": {
-            "description": "Snapshot or cursor conflict",
+            "description": "SNAPSHOT_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:snapshot-conflict"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "429": {
-            "description": "Rate limit exceeded",
+            "description": "RATE_LIMITED",
             "headers": {
               "Retry-After": {
                 "schema": {
@@ -819,22 +1922,78 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
               }
             },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:rate-limited"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "503": {
-            "description": "Service unavailable",
+            "description": "UNAVAILABLE",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:unavailable"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -875,6 +2034,13 @@
               "type": "string"
             },
             "description": "Opaque cursor bound to filters, ordering and snapshot"
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -896,15 +2062,11 @@
                         "string",
                         "null"
                       ]
-                    },
-                    "request_id": {
-                      "type": "string"
                     }
                   },
                   "required": [
                     "data",
-                    "next_cursor",
-                    "request_id"
+                    "next_cursor"
                   ],
                   "additionalProperties": false
                 }
@@ -928,41 +2090,266 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "private, no-cache"
+                  ]
+                },
+                "description": "Mutable catalogue, cursor or freshness representation always revalidates."
+              },
+              "ETag": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Validator of complete stable response representation"
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified after authorization and quota checks",
+            "headers": {
+              "ETag": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Validator of complete stable response representation"
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "private, no-cache"
+                  ]
+                },
+                "description": "Mutable catalogue, cursor or freshness representation always revalidates."
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
               }
             }
           },
           "400": {
-            "description": "Invalid request",
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:invalid-request"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_API_KEY",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "const": "ApiKey realm=\"RakyatData\""
+                },
+                "description": ""
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:invalid-api-key"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "DATASET_DISABLED",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:dataset-disabled"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "404": {
-            "description": "Unknown resource",
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:not-found"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "409": {
-            "description": "Snapshot or cursor conflict",
+            "description": "SNAPSHOT_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:snapshot-conflict"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "429": {
-            "description": "Rate limit exceeded",
+            "description": "RATE_LIMITED",
             "headers": {
               "Retry-After": {
                 "schema": {
@@ -986,22 +2373,78 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
               }
             },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:rate-limited"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "503": {
-            "description": "Service unavailable",
+            "description": "UNAVAILABLE",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:unavailable"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -1064,41 +2507,188 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
               }
             }
           },
           "400": {
-            "description": "Invalid request",
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:invalid-request"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_API_KEY",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "const": "ApiKey realm=\"RakyatData\""
+                },
+                "description": ""
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:invalid-api-key"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "404": {
-            "description": "Unknown resource",
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:not-found"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "409": {
-            "description": "Snapshot or cursor conflict",
+            "description": "SNAPSHOT_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:snapshot-conflict"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "429": {
-            "description": "Rate limit exceeded",
+            "description": "RATE_LIMITED",
             "headers": {
               "Retry-After": {
                 "schema": {
@@ -1122,22 +2712,78 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
               }
             },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:rate-limited"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "503": {
-            "description": "Service unavailable",
+            "description": "UNAVAILABLE",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:unavailable"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -1209,41 +2855,227 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
               }
             }
           },
           "400": {
-            "description": "Invalid request",
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:invalid-request"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_API_KEY",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "const": "ApiKey realm=\"RakyatData\""
+                },
+                "description": ""
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:invalid-api-key"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "DATASET_DISABLED",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:dataset-disabled"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "404": {
-            "description": "Unknown resource",
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:not-found"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "409": {
-            "description": "Snapshot or cursor conflict",
+            "description": "SNAPSHOT_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:snapshot-conflict"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "429": {
-            "description": "Rate limit exceeded",
+            "description": "RATE_LIMITED",
             "headers": {
               "Retry-After": {
                 "schema": {
@@ -1267,22 +3099,78 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
               }
             },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:rate-limited"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "503": {
-            "description": "Service unavailable",
+            "description": "UNAVAILABLE",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:unavailable"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -1334,11 +3222,25 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
               }
             }
           },
           "429": {
-            "description": "Rate limit exceeded",
+            "description": "RATE_LIMITED",
             "headers": {
               "Retry-After": {
                 "schema": {
@@ -1362,27 +3264,84 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
               }
             },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:rate-limited"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "503": {
-            "description": "Service unavailable",
+            "description": "UNAVAILABLE",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:unavailable"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           }
-        }
+        },
+        "security": []
       }
     },
     "/v1/datasets/{id}/download": {
@@ -1405,7 +3364,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Immutable snapshot ID; omitted selects current only on first request"
+            "description": "Immutable snapshot ID. Required when Range is sent; omitted selects latest for a full response only."
           },
           {
             "name": "format",
@@ -1427,7 +3386,22 @@
             "schema": {
               "type": "string"
             },
-            "description": "Single byte range for Parquet only"
+            "description": "Single byte range for Parquet; explicit version query parameter REQUIRED with Range, otherwise 400 INVALID_REQUEST."
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Range",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Strong ETag of selected pinned Parquet representation; mismatch returns full 200 of same version."
           }
         ],
         "responses": {
@@ -1463,6 +3437,41 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "private, max-age=86400, immutable",
+                    "private, no-cache"
+                  ]
+                },
+                "description": "Explicit version uses immutable policy only for retained stable representations; latest alias revalidates."
+              },
+              "ETag": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Strong validator of exact selected export bytes"
+              },
+              "Accept-Ranges": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "bytes",
+                    "none"
+                  ]
+                },
+                "description": "bytes for Parquet, none otherwise"
               }
             },
             "content": {
@@ -1487,15 +3496,70 @@
           "206": {
             "description": "Partial Parquet response",
             "headers": {
-              "Content-Range": {
+              "Link": {
+                "required": true,
                 "schema": {
                   "type": "string"
                 }
               },
-              "ETag": {
+              "X-Dataset-Version": {
+                "required": true,
                 "schema": {
                   "type": "string"
                 }
+              },
+              "RateLimit-Limit": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "RateLimit-Remaining": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "RateLimit-Reset": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "private, max-age=86400, immutable"
+                },
+                "description": ""
+              },
+              "ETag": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Strong validator of exact selected export bytes"
+              },
+              "Accept-Ranges": {
+                "required": true,
+                "schema": {
+                  "const": "bytes"
+                },
+                "description": ""
+              },
+              "Content-Range": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
               }
             },
             "content": {
@@ -1507,41 +3571,299 @@
               }
             }
           },
+          "304": {
+            "description": "Not modified after authorization and quota checks",
+            "headers": {
+              "ETag": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Strong validator of exact selected export bytes"
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "private, max-age=86400, immutable",
+                    "private, no-cache"
+                  ]
+                },
+                "description": "Explicit version uses immutable policy only for retained stable representations; latest alias revalidates."
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "Link": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Dataset-Version": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "400": {
-            "description": "Invalid request",
+            "description": "INVALID_REQUEST or UNSUPPORTED_FORMAT",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:invalid-request",
+                            "urn:rakyatdata:problem:unsupported-format"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_API_KEY",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "const": "ApiKey realm=\"RakyatData\""
+                },
+                "description": ""
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:invalid-api-key"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "DATASET_DISABLED",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:dataset-disabled"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "404": {
-            "description": "Unknown resource",
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:not-found"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "409": {
-            "description": "Snapshot or cursor conflict",
+            "description": "SNAPSHOT_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:snapshot-conflict"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "416": {
-            "description": "Unsatisfiable range"
+            "description": "RANGE_NOT_SATISFIABLE",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "Content-Range": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": "bytes */<representation length>"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:range-not-satisfiable"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
           },
           "429": {
-            "description": "Rate limit exceeded",
+            "description": "RATE_LIMITED",
             "headers": {
               "Retry-After": {
                 "schema": {
@@ -1565,22 +3887,78 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
               }
             },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:rate-limited"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "503": {
-            "description": "Service unavailable",
+            "description": "UNAVAILABLE",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:unavailable"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -1629,41 +4007,188 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
               }
             }
           },
           "400": {
-            "description": "Invalid request",
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:invalid-request"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_API_KEY",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "const": "ApiKey realm=\"RakyatData\""
+                },
+                "description": ""
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:invalid-api-key"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "404": {
-            "description": "Unknown resource",
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:not-found"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "409": {
-            "description": "Snapshot or cursor conflict",
+            "description": "SNAPSHOT_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:snapshot-conflict"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "429": {
-            "description": "Rate limit exceeded",
+            "description": "RATE_LIMITED",
             "headers": {
               "Retry-After": {
                 "schema": {
@@ -1687,22 +4212,78 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
               }
             },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:rate-limited"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "503": {
-            "description": "Service unavailable",
+            "description": "UNAVAILABLE",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:unavailable"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -1730,7 +4311,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Immutable snapshot ID; omitted selects current only on first request"
+            "description": "Required immutable snapshot ID"
           },
           {
             "name": "If-None-Match",
@@ -1750,14 +4331,10 @@
                   "properties": {
                     "data": {
                       "$ref": "#/components/schemas/Manifest"
-                    },
-                    "request_id": {
-                      "type": "string"
                     }
                   },
                   "required": [
-                    "data",
-                    "request_id"
+                    "data"
                   ],
                   "additionalProperties": false
                 }
@@ -1783,52 +4360,264 @@
                 }
               },
               "ETag": {
+                "required": true,
                 "schema": {
                   "type": "string"
-                }
+                },
+                "description": "Validator of complete stable response representation"
               },
               "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "private, max-age=86400, immutable"
+                  ]
+                },
+                "description": "Explicit version, stable public manifest; private immutable cache for one day subject to retention policy."
+              },
+              "X-Request-ID": {
+                "required": true,
                 "schema": {
                   "type": "string"
-                }
+                },
+                "description": ""
               }
             }
           },
           "304": {
-            "description": "Not modified"
+            "description": "Not modified after authorization and quota checks",
+            "headers": {
+              "ETag": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Validator of complete stable response representation"
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "private, max-age=86400, immutable"
+                  ]
+                },
+                "description": "Explicit version, stable public manifest; private immutable cache for one day subject to retention policy."
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            }
           },
           "400": {
-            "description": "Invalid request",
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:invalid-request"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_API_KEY",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "const": "ApiKey realm=\"RakyatData\""
+                },
+                "description": ""
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:invalid-api-key"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "DATASET_DISABLED",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:dataset-disabled"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "404": {
-            "description": "Unknown resource",
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:not-found"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "409": {
-            "description": "Snapshot or cursor conflict",
+            "description": "SNAPSHOT_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:snapshot-conflict"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "429": {
-            "description": "Rate limit exceeded",
+            "description": "RATE_LIMITED",
             "headers": {
               "Retry-After": {
                 "schema": {
@@ -1852,22 +4641,78 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
               }
             },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:rate-limited"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "503": {
-            "description": "Service unavailable",
+            "description": "UNAVAILABLE",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:unavailable"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -1947,6 +4792,13 @@
             "schema": {
               "type": "integer"
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1969,9 +4821,6 @@
                         "null"
                       ]
                     },
-                    "request_id": {
-                      "type": "string"
-                    },
                     "metadata": {
                       "$ref": "#/components/schemas/Provenance"
                     }
@@ -1979,7 +4828,6 @@
                   "required": [
                     "data",
                     "next_cursor",
-                    "request_id",
                     "metadata"
                   ],
                   "additionalProperties": false
@@ -2004,41 +4852,266 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "private, no-cache"
+                  ]
+                },
+                "description": "Mutable catalogue, cursor or freshness representation always revalidates."
+              },
+              "ETag": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Validator of complete stable response representation"
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified after authorization and quota checks",
+            "headers": {
+              "ETag": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Validator of complete stable response representation"
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "private, no-cache"
+                  ]
+                },
+                "description": "Mutable catalogue, cursor or freshness representation always revalidates."
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
               }
             }
           },
           "400": {
-            "description": "Invalid request",
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:invalid-request"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_API_KEY",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              },
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "const": "ApiKey realm=\"RakyatData\""
+                },
+                "description": ""
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:invalid-api-key"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "DATASET_DISABLED",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:dataset-disabled"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "404": {
-            "description": "Unknown resource",
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:not-found"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "409": {
-            "description": "Snapshot or cursor conflict",
+            "description": "SNAPSHOT_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:snapshot-conflict"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "429": {
-            "description": "Rate limit exceeded",
+            "description": "RATE_LIMITED",
             "headers": {
               "Retry-After": {
                 "schema": {
@@ -2062,22 +5135,78 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
               }
             },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:rate-limited"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
           },
           "503": {
-            "description": "Service unavailable",
+            "description": "UNAVAILABLE",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": ""
+              },
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                },
+                "description": ""
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "urn:rakyatdata:problem:unavailable"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -2223,12 +5352,24 @@
         "required": [
           "type",
           "title",
-          "status"
+          "status",
+          "code"
         ],
         "properties": {
           "type": {
             "type": "string",
-            "format": "uri-reference"
+            "enum": [
+              "urn:rakyatdata:problem:invalid-request",
+              "urn:rakyatdata:problem:not-found",
+              "urn:rakyatdata:problem:snapshot-conflict",
+              "urn:rakyatdata:problem:resync-required",
+              "urn:rakyatdata:problem:rate-limited",
+              "urn:rakyatdata:problem:unavailable",
+              "urn:rakyatdata:problem:range-not-satisfiable",
+              "urn:rakyatdata:problem:invalid-api-key",
+              "urn:rakyatdata:problem:dataset-disabled",
+              "urn:rakyatdata:problem:unsupported-format"
+            ]
           },
           "title": {
             "type": "string"
@@ -2244,8 +5385,215 @@
           },
           "request_id": {
             "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "INVALID_REQUEST",
+              "NOT_FOUND",
+              "SNAPSHOT_CONFLICT",
+              "RESYNC_REQUIRED",
+              "RATE_LIMITED",
+              "UNAVAILABLE",
+              "RANGE_NOT_SATISFIABLE",
+              "INVALID_API_KEY",
+              "DATASET_DISABLED",
+              "UNSUPPORTED_FORMAT"
+            ]
           }
-        }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "urn:rakyatdata:problem:invalid-request"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "status": {
+                  "const": 400
+                },
+                "code": {
+                  "const": "INVALID_REQUEST"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "urn:rakyatdata:problem:not-found"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "status": {
+                  "const": 404
+                },
+                "code": {
+                  "const": "NOT_FOUND"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "urn:rakyatdata:problem:snapshot-conflict"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "status": {
+                  "const": 409
+                },
+                "code": {
+                  "const": "SNAPSHOT_CONFLICT"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "urn:rakyatdata:problem:resync-required"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "status": {
+                  "const": 409
+                },
+                "code": {
+                  "const": "RESYNC_REQUIRED"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "urn:rakyatdata:problem:rate-limited"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "status": {
+                  "const": 429
+                },
+                "code": {
+                  "const": "RATE_LIMITED"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "urn:rakyatdata:problem:unavailable"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "status": {
+                  "const": 503
+                },
+                "code": {
+                  "const": "UNAVAILABLE"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "urn:rakyatdata:problem:range-not-satisfiable"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "status": {
+                  "const": 416
+                },
+                "code": {
+                  "const": "RANGE_NOT_SATISFIABLE"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "urn:rakyatdata:problem:invalid-api-key"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "status": {
+                  "const": 401
+                },
+                "code": {
+                  "const": "INVALID_API_KEY"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "urn:rakyatdata:problem:dataset-disabled"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "status": {
+                  "const": 403
+                },
+                "code": {
+                  "const": "DATASET_DISABLED"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "urn:rakyatdata:problem:unsupported-format"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "status": {
+                  "const": 400
+                },
+                "code": {
+                  "const": "UNSUPPORTED_FORMAT"
+                }
+              }
+            }
+          }
+        ]
       },
       "Manifest": {
         "$ref": "./public-manifest.schema.json"
@@ -2337,7 +5685,45 @@
           "operator",
           "value"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "operator": {
+                  "const": "IN"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 100,
+                  "items": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "value": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                }
+              }
+            }
+          }
+        ]
       },
       "Field": {
         "type": "object",
