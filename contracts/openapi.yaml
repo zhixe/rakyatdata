@@ -370,26 +370,11 @@
           },
           {
             "$ref": "#/components/parameters/query_format"
-          },
-          {
-            "$ref": "#/components/parameters/header_Range"
-          },
-          {
-            "$ref": "#/components/parameters/header_If_None_Match"
-          },
-          {
-            "$ref": "#/components/parameters/header_If_Range"
           }
         ],
         "responses": {
-          "200": {
-            "$ref": "#/components/responses/200_downloadDataset"
-          },
-          "206": {
-            "$ref": "#/components/responses/206_downloadDataset"
-          },
-          "304": {
-            "$ref": "#/components/responses/304_downloadDataset"
+          "307": {
+            "$ref": "#/components/responses/307_resolveExport"
           },
           "400": {
             "$ref": "#/components/responses/400_INVALID_REQUEST_or_UNSUPPORTED_FORMAT"
@@ -406,9 +391,6 @@
           "409": {
             "$ref": "#/components/responses/409_SNAPSHOT_CONFLICT"
           },
-          "416": {
-            "$ref": "#/components/responses/416_RANGE_NOT_SATISFIABLE"
-          },
           "429": {
             "$ref": "#/components/responses/429_RATE_LIMITED"
           },
@@ -416,7 +398,7 @@
             "$ref": "#/components/responses/503_UNAVAILABLE"
           }
         },
-        "description": "Shared caching applies only to approved public immutable snapshots with an explicit version and no API key. Any request with X-API-Key bypasses shared caches and validates at origin; public immutable responses omit caller-specific quota and request-ID headers. Latest and ineligible versions use private, no-cache. CSV, NDJSON and Parquet are materialized once per version and format; exact bytes, length, SHA-256 and strong ETag are stored before export availability. Stream stored artifacts only, never serialize live records on a download request. Byte ranges address stored Parquet bytes with identity coding."
+        "description": "Resolve current export for selected dataset version and format; 307 temporary same-origin redirect. Anonymous explicit-version alias may cache privately for 30 seconds; latest uses private, no-cache; keyed requests no-store. Range and If-Range are rejected with 400 on this discovery endpoint; clients obtain Location first then request byte ranges directly on revision URL. No legacy direct download path."
       }
     },
     "/graphql": {
@@ -544,6 +526,104 @@
           },
           "400": {
             "$ref": "#/components/responses/400_INVALID_REQUEST"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_INVALID_API_KEY"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_DATASET_DISABLED"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NOT_FOUND"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_SNAPSHOT_CONFLICT"
+          },
+          "429": {
+            "$ref": "#/components/responses/429_RATE_LIMITED"
+          },
+          "503": {
+            "$ref": "#/components/responses/503_UNAVAILABLE"
+          }
+        }
+      }
+    },
+    "/v1/datasets/{id}/exports/{export_revision}": {
+      "get": {
+        "operationId": "getExportRevision",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/path_id"
+          },
+          {
+            "$ref": "#/components/parameters/path_export_revision"
+          },
+          {
+            "$ref": "#/components/parameters/header_Range"
+          },
+          {
+            "$ref": "#/components/parameters/header_If_None_Match"
+          },
+          {
+            "$ref": "#/components/parameters/header_If_Range"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_downloadDataset"
+          },
+          "206": {
+            "$ref": "#/components/responses/206_downloadDataset"
+          },
+          "304": {
+            "$ref": "#/components/responses/304_downloadDataset"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_INVALID_REQUEST"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_INVALID_API_KEY"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_DATASET_DISABLED"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NOT_FOUND"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_SNAPSHOT_CONFLICT"
+          },
+          "416": {
+            "$ref": "#/components/responses/416_RANGE_NOT_SATISFIABLE"
+          },
+          "429": {
+            "$ref": "#/components/responses/429_RATE_LIMITED"
+          },
+          "503": {
+            "$ref": "#/components/responses/503_UNAVAILABLE"
+          }
+        },
+        "description": "Serve pre-materialized bytes for an immutable export revision, bound to dataset, version and format. Only Parquet supports ranges; identity coding. Strong ETag and If-Range apply to these exact bytes. Anonymous retention-approved revisions may use public one-year caching; credentials bypass shared lookup and storage; Vary is advisory. No live serialization."
+      }
+    },
+    "/v1/datasets/{id}/exports": {
+      "get": {
+        "operationId": "listExports",
+        "description": "Mutable discovery listing for an explicit logical dataset version; at most one current revision per format. No internal storage keys.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/path_id"
+          },
+          {
+            "$ref": "#/components/parameters/query_version_3"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_listExports"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_INVALID_REQUEST_or_UNSUPPORTED_FORMAT"
           },
           "401": {
             "$ref": "#/components/responses/401_INVALID_API_KEY"
@@ -1150,6 +1230,57 @@
           "price"
         ],
         "additionalProperties": false
+      },
+      "Export": {
+        "type": "object",
+        "properties": {
+          "dataset_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "export_revision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "format": {
+            "enum": [
+              "csv",
+              "ndjson",
+              "parquet"
+            ]
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "download_url": {
+            "type": "string",
+            "format": "uri-reference"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "version_id",
+          "export_revision",
+          "format",
+          "sha256",
+          "size_bytes",
+          "created_at",
+          "download_url"
+        ],
+        "additionalProperties": false
       }
     },
     "securitySchemes": {
@@ -1278,6 +1409,33 @@
           "type": "string"
         },
         "description": "bytes */<representation length>"
+      },
+      "X_Export_Revision": {
+        "required": true,
+        "schema": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": "Exact immutable export revision"
+      },
+      "Location_Export": {
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uri-reference"
+        },
+        "description": "Same-origin revision-qualified URL; never credentials or storage keys"
+      },
+      "Cache_Control_Redirect": {
+        "required": true,
+        "schema": {
+          "enum": [
+            "private, max-age=30",
+            "private, no-cache",
+            "no-store"
+          ]
+        },
+        "description": "30 seconds only for anonymous explicit-version discovery; latest revalidates, keyed requests no-store"
       }
     },
     "parameters": {
@@ -1373,7 +1531,7 @@
         "schema": {
           "type": "string"
         },
-        "description": "Immutable snapshot ID. Required when Range is sent; omitted selects latest for a full response only."
+        "description": "Dataset version to resolve; omitted selects latest"
       },
       "query_format": {
         "name": "format",
@@ -1395,7 +1553,7 @@
         "schema": {
           "type": "string"
         },
-        "description": "Single byte range for Parquet; explicit version query parameter REQUIRED with Range, otherwise 400 INVALID_REQUEST."
+        "description": "Single byte range on pinned Parquet revision URL only"
       },
       "header_If_Range": {
         "name": "If-Range",
@@ -1403,7 +1561,7 @@
         "schema": {
           "type": "string"
         },
-        "description": "Strong ETag of selected pinned Parquet representation; mismatch returns full 200 of same version."
+        "description": "Strong ETag of selected export revision; mismatch returns full 200 for the same revision"
       },
       "query_version_3": {
         "name": "version",
@@ -1443,6 +1601,16 @@
         "schema": {
           "type": "integer"
         }
+      },
+      "path_export_revision": {
+        "name": "export_revision",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "description": "Immutable representation identifier scoped to dataset"
       }
     },
     "responses": {
@@ -2144,6 +2312,9 @@
           },
           "Vary": {
             "$ref": "#/components/headers/Vary"
+          },
+          "X-Export-Revision": {
+            "$ref": "#/components/headers/X_Export_Revision"
           }
         },
         "content": {
@@ -2200,6 +2371,9 @@
           },
           "Vary": {
             "$ref": "#/components/headers/Vary"
+          },
+          "X-Export-Revision": {
+            "$ref": "#/components/headers/X_Export_Revision"
           }
         },
         "content": {
@@ -2231,6 +2405,9 @@
           },
           "Vary": {
             "$ref": "#/components/headers/Vary"
+          },
+          "X-Export-Revision": {
+            "$ref": "#/components/headers/X_Export_Revision"
           }
         }
       },
@@ -2419,6 +2596,62 @@
           },
           "ETag": {
             "$ref": "#/components/headers/ETag"
+          }
+        }
+      },
+      "307_resolveExport": {
+        "description": "Temporary redirect to immutable export revision. No bytes returned. Resolve again to discover newer representation.",
+        "headers": {
+          "Location": {
+            "$ref": "#/components/headers/Location_Export"
+          },
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control_Redirect"
+          },
+          "Vary": {
+            "$ref": "#/components/headers/Vary"
+          },
+          "X-Dataset-Version": {
+            "$ref": "#/components/headers/Link"
+          },
+          "X-Export-Revision": {
+            "$ref": "#/components/headers/X_Export_Revision"
+          }
+        }
+      },
+      "200_listExports": {
+        "description": "Current available export revision per format for pinned dataset version",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control_2"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "type": "array",
+                  "maxItems": 3,
+                  "items": {
+                    "$ref": "#/components/schemas/Export"
+                  }
+                },
+                "request_id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "data",
+                "request_id"
+              ],
+              "additionalProperties": false
+            }
           }
         }
       }
