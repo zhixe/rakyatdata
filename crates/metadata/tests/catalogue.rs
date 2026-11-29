@@ -58,6 +58,22 @@ async fn catalogue_read_and_privilege_boundary() {
         error.as_database_error().unwrap().code().as_deref(),
         Some("42501")
     );
+    let error = sqlx::query("SELECT verification FROM rakyatdata.dataset")
+        .fetch_all(&pool)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.as_database_error().unwrap().code().as_deref(),
+        Some("42501")
+    );
+    let error = sqlx::query("SET ROLE rakyatdata_catalogue_read")
+        .execute(&pool)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.as_database_error().unwrap().code().as_deref(),
+        Some("42501")
+    );
     let error = sqlx::query("UPDATE rakyatdata.dataset SET enabled = false")
         .execute(&pool)
         .await
