@@ -1,0 +1,55 @@
+# Rust dependency and MSRV audit
+
+Date: 2026-11-29. Status: source research completed for primary candidates; resolved graph, security scan and build acceptance pending. Normative standard: Portfolio Engineering Standard v1.5.0. Reviewed contracts frozen at e274086ed55adcb0138465fef0b26ec2f0eafaa6; no changes to contracts in this milestone.
+
+## Toolchain decision (proposed)
+
+Pin development and CI to stable Rust 1.100.1 (released 2026-11-27: https://blog.rust-lang.org/2026/11/27/Rust-1.100.1/). Edition 2024, explicit workspace resolver 3. Proposed workspace rust-version 1.95: DataFusion 56 declares this floor. This is a target, not a certified MSRV; transitive dependencies, selected features and targets may raise it. Test exact 1.95.0 and pinned 1.100.1 with the same lockfile. If 1.95 fails, investigate and either choose a supported compatible graph or raise the declared floor via review. Do not downgrade security fixes merely to preserve MSRV. Cargo resolver 3 prefers MSRV-compatible dependencies but may still select incompatible ones when necessary: https://doc.rust-lang.org/stable/cargo/reference/resolver.html and https://doc.rust-lang.org/stable/edition-guide/rust-2024/cargo-resolver.html.
+
+## Candidate matrix
+
+These are exact candidate releases for the first resolution experiment, not installed versions or guaranteed compatible selections. Upstream documentation snapshots can lag; evidence is version-specific where available. Direct license statements are preliminary, not a transitive license audit. MIT/Apache denotes MIT OR Apache-2.0.
+
+| Package | Candidate | Published Rust floor/evidence | Direct license evidence | Stage | Evidence |
+|---|---|---|---|---|---|
+| axum | 0.8.9 | 1.80 | MIT | API | https://docs.rs/crate/axum/latest/source/Cargo.toml ; https://docs.rs/crate/axum/latest |
+| tokio | 1.54.1 | 1.85 observed for 1.54.0; verify patch manifest | MIT | runtime | https://docs.rs/crate/tokio/latest/source/Cargo.toml ; https://docs.rs/crate/tokio/latest |
+| tower | 0.5.3 | verify exact manifest | MIT | API | https://docs.rs/crate/tower/0.5.3 |
+| tower-http | 0.7.1 | 1.65 declared | verify exact SPDX | API | https://docs.rs/crate/tower-http/latest/source/Cargo.toml.orig |
+| serde | 1.0.229 | 1.56 | MIT/Apache | core | https://docs.rs/crate/serde/latest/source/Cargo.toml |
+| sqlx | 0.9.1 | sqlx-core 0.9.1 declares 1.94; root 0.9.0 also 1.94; verify root patch | MIT/Apache per 0.9 series; confirm exact SPDX | metadata | https://docs.rs/crate/sqlx/latest ; https://docs.rs/crate/sqlx-core/latest/source/Cargo.toml |
+| datafusion | 56.0.0 | 1.95 | Apache-2.0 | query | https://datafusion.apache.org/library-user-guide/upgrading/56.0.0.html ; https://docs.rs/crate/datafusion/latest |
+| arrow, parquet | 60.2.0 each | Arrow 60.0.0 declares 1.88; verify exact pair | Apache-2.0 | transform/query | https://github.com/apache/arrow-rs ; https://docs.rs/crate/parquet/60.2.0 |
+| async-graphql, async-graphql-axum | 7.2.1 each | core manifest 1.89; README 1.86 is inconsistent, use higher manifest value; adapter verify | core MIT/Apache; adapter verify | GraphQL | https://docs.rs/crate/async-graphql/latest/source/Cargo.toml.orig ; https://docs.rs/crate/async-graphql-axum/latest/source/Cargo.toml.orig |
+| reqwest | 0.13.5 | 1.85 | MIT/Apache | sources | https://docs.rs/crate/reqwest/latest/source/Cargo.toml |
+| rustls | 0.23.46 | 1.71 | Apache-2.0 OR ISC OR MIT | TLS graph | https://docs.rs/crate/rustls/latest/source/Cargo.toml.orig |
+| tracing | 0.1.44 | 1.65 | MIT | telemetry | https://docs.rs/crate/tracing/latest/source/Cargo.toml |
+| opentelemetry | 0.33.1 | verify exact manifest (0.32.0 declared 1.75) | verify exact SPDX (0.32.0 Apache-2.0) | later telemetry | https://docs.rs/crate/opentelemetry/latest/source/CHANGELOG.md |
+| tracing-opentelemetry | 0.34.0 | verify exact manifest and OTel dependency | MIT | later telemetry | https://docs.rs/crate/tracing-opentelemetry/latest |
+
+Deferred direct packages: serde_json, chrono/time, SHA-256, decimal, UUID, archive, protobuf, exporter/SDK and test libraries: select only on first real use, record exact release/MSRV/SPDX and features. Do not introduce GTFS or archive support just to populate a workspace. PostgreSQL engine version and platform support belong to infrastructure audit.
+
+## Compatibility hazards and feature policy
+
+- DataFusion 56 was published 2026-11-24 and uses Arrow/Parquet 60, object_store 0.14. Its documented Arrow dependency is ^60.1.0; choose the aligned 60.2.0 pair for trial, not independent latest majors. Confirm the Parquet constraint, resolved arrow-array/arrow-schema/data families and RecordBatch exchange via cargo tree and an actual Parquet round trip. DataFusion-common evidence: https://docs.rs/crate/datafusion-common/56.0.0. Avoid duplicate Arrow major/type graphs; defer DataFusion until query milestone and compare 55/54 only if supported and justified by measured compatibility/security risk. Recent release is a risk, not grounds for an automatic downgrade.
+- async-graphql-axum 7.2.1 declares Axum 0.8.1-compatible dependency. Align core, adapter, parser, derive and value crate versions in resolved graph; test HTTP/SDL parity. No GraphQL playground by default. Do not infer compatibility from matching major alone.
+- SQLx: PostgreSQL-only, Tokio runtime, macros/migrations and a reviewed rustls TLS backend; disable unrelated MySQL/SQLite/default features where possible. Match sqlx-cli to library version. Commit generated .sqlx metadata only after real queries. Offline compile and ephemeral PostgreSQL migration/prepare-check lanes are separate.
+- Reqwest: disable unnecessary defaults; explicitly choose rustls, streaming and required codecs. Validate native TLS/OpenSSL exclusion and redirect/timeout policy; source transfer hashes must reflect defined stored representation, not accidental transparent decoding. Inspect actual crypto providers and native build requirements (ring/aws-lc-rs); test CA verification, no dangerous certificate overrides. Do not force rustls as a direct dependency unless needed.
+- Tokio: select runtime, macros, net, time, sync, fs and IO capabilities only where used. Tower middleware must not block async workers; cap CPU-bound Arrow/DataFusion work. Verify tower-http 0.7 middleware compatibility with the selected Axum HTTP/body types.
+- OpenTelemetry bridge versions are not synchronized with SDK versions. Defer exporter choice until trace/metric integration; inspect bridge dependency and OTLP protocol features to avoid mismatched SDKs. No external telemetry service assumed.
+
+## License and supply-chain policy
+
+Proposed permissive allowlist for actual graph review: MIT, Apache-2.0, ISC, BSD-2-Clause, BSD-3-Clause, Zlib, Unicode-3.0; review other licenses individually. For dual licenses document selected option. Retain required notices and attribution; data-source CC BY licensing remains separate from software licensing. No claims of project-wide compatibility until all direct/transitive/build/dev/target-specific dependencies and distributed native artifacts inspected. Check yanked releases, RustSec advisories, source registries and checksums; git dependencies require immutable revision and justification; no unknown registries. Use pinned cargo-deny/cargo-audit and SBOM tool after their own audit, CI actions pinned by full SHA; fail on unresolved high-risk advisories and unapproved licenses. Record exceptions with owner, rationale and expiry. No vulnerability scan performed.
+
+## Acceptance experiment (before adopting workspace pins)
+
+1. On an authorized Rust-enabled DEV environment, create a temporary non-production compatibility fixture with the exact selected releases and minimal intended feature sets, not empty production crates. Record platform, compiler, dependency manifest and lockfile digest.
+2. Resolve once, inspect cargo metadata --locked --format-version 1, cargo tree --locked -d and cargo tree --locked -e features. Inspect target-specific dependencies and duplicate incompatible Arrow/HTTP/GraphQL types. Verify exact manifests, SPDX, yanked status and feature combinations. Record dependency graph as evidence.
+3. Compile fixture on pinned stable and proposed MSRV with --locked; exercise actual Arrow/Parquet roundtrip plus DataFusion query, Axum/Tower request, GraphQL adapter, SQLx offline/online verification against ephemeral PostgreSQL, Reqwest rustls HTTPS against controlled test endpoint, and telemetry bridge if adopted. Bound costs; no public deployment. Test Linux x86_64 first, then Linux aarch64, Windows and macOS on available CI runners before making cross-platform claims.
+4. Run cargo fmt --check, cargo clippy --locked with warnings denied, cargo test --locked, cargo doc --locked; perform security/license checks and SBOM against resolved graph. Record commands, exit codes, artifacts and actual failures. Review compile time, peak memory, binary size and selected features before accepting heavy query dependencies.
+5. Only after approval introduce Cargo.toml, rust-toolchain.toml, Cargo.lock and CI settings into real DEV workspace. Lockfile authoritative for applications; controlled updates through review. No release or signed tag at research milestone.
+
+## Evidence and blockers
+
+Registry/documentation research conducted 2026-11-29; some exact version-specific Cargo.toml URLs could not be opened, and cached latest manifests are not always current. Exact manifest metadata marked unverified where needed. Current execution container has neither cargo nor rustc on PATH; no dependency resolution, compilation, runtime tests, full license scan or advisory scan performed. No production dependencies installed. This is a candidate matrix and actionable verification plan, not acceptance of a compatible graph. Independent review pending. Portfolio sync deferred.
