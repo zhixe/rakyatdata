@@ -1,0 +1,22 @@
+# Catalogue reader provisioning — DEV acceptance
+
+Baseline develop a86f7810ad4e705939059021cfa83e5e86b8d4e0; Portfolio Engineering Standard v1.5.0 read before implementation. CI run 46290916406 independently verified all three jobs successful. Owner review https://github.com/zhixe/rakyatdata/pull/30#issuecomment-7259943243 approved service design and reported 19 passing core tests; prior review https://github.com/zhixe/rakyatdata/pull/29#issuecomment-7259746394 requires reviewed non-DEV role provisioning. This slice implements a reusable provisioning step and tests it only in DEV.
+
+## Provisioning boundary
+
+scripts/provision-catalogue-reader.sql is a post-migration operator step, not an automatic schema migration. PostgreSQL roles are cluster-wide; role creation and login membership belong to the environment administrator, not SQLx or the schema migration. Before an approved environment setup, establish a dedicated isolated database and dedicated role `rakyatdata_catalogue_read` with NOLOGIN, NOSUPERUSER, NOCREATEDB, NOCREATEROLE, NOREPLICATION, NOBYPASSRLS, NOINHERIT and no parent memberships. Verify role identity, database ownership and provider permissions before applying the script as the approved schema/table owner via a direct, TLS-verified connection with psql ON_ERROR_STOP enabled. No credentials embedded. The script is transactional and repeatable with the same intended grants, and refuses an unexpected role or excessive effective privileges; it does not attempt to repair or silently revoke existing unrelated privileges.
+
+Grant schema USAGE and SELECT on only five dataset columns (dataset_id, publisher, source_url, license, enabled) and two dataset_agency columns (dataset_id, agency_id). No table-wide SELECT, grant option, schema CREATE, write, maintenance, or private source access. Checks include effective privileges through PUBLIC, table and column ACLs across relations in the rakyatdata schema. The script checks its dedicated group role, not every possible login or database object. It is not a full cluster privilege audit.
+
+The administrator must separately create a dedicated runtime login with no elevated attributes, ownership or other memberships, grant the group WITH INHERIT TRUE, SET FALSE, ADMIN FALSE, verify effective login privileges and provider defaults, and securely deliver credentials outside the repository. No shared migration credentials, no trust authentication outside isolated DEV, no blanket grants on future tables. Verify database CONNECT, unrelated schemas/functions/sequences, PUBLIC access, search path, role memberships, and actual runtime identity separately before STG. On managed Neon, confirm administrator capability and provider-specific memberships; do not silently substitute an elevated role if provisioning cannot be achieved. Extend reviewed column allowlists explicitly when queries change. Role creation is intentionally not automatically rerunnable or destructive; reconcile existing roles before proceeding. Emergency rollback: authorized administrator removes runtime membership and rotates/disables the affected login; schema owner may revoke exact reviewed grants after impact review. Never drop a shared role or database automatically.
+
+## DEV tests
+
+Existing isolated PostgreSQL 18 harness creates the group and separate synthetic login, grants inheritance without SET or ADMIN, applies the same provisioning script twice, introduces excessive SELECT on source and requires a specific policy failure, removes that test grant and reapplies. Seeds synthetic rows only afterward. Fixture no longer defines reader grants itself. Existing checked query and .sqlx metadata unchanged. The Rust integration test retains actual source read and write denial (42501), and adds denial for reading unneeded verification column and SET ROLE. Require both Rust toolchains and PostgreSQL 18 catalogue CI green, including online prepare-check and real runtime reader test. No actual PostgreSQL, Cargo or Rust execution locally; new SQL and Rust behavior pending CI. No external roles, database credentials or provider state changed. No independent agent execution/self-approval. Portfolio sync deferred.
+
+## References
+
+- https://www.postgresql.org/docs/18/sql-grant.html
+- https://www.postgresql.org/docs/18/role-membership.html
+- https://www.postgresql.org/docs/18/functions-info.html
+- https://www.postgresql.org/docs/18/sql-createrole.html
