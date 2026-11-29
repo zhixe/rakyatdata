@@ -95,6 +95,18 @@ fn period_text_and_unicode_are_not_normalized() {
     for row in [changed_period, changed_title] {
         assert_ne!(profile_catalogue(&[row], LIMITS).unwrap(), baseline);
     }
+    let composed = CatalogueSourceRow {
+        title_en: Some("é"),
+        ..A
+    };
+    let decomposed = CatalogueSourceRow {
+        title_en: Some("e\u{0301}"),
+        ..A
+    };
+    assert_ne!(
+        profile_catalogue(&[composed], LIMITS).unwrap(),
+        profile_catalogue(&[decomposed], LIMITS).unwrap()
+    );
     let invalid = CatalogueSourceRow {
         title_en: Some("\u{fdd0}"),
         ..A
@@ -141,7 +153,10 @@ fn creation_date_requires_real_calendar_day() {
 fn source_identifiers_are_bounded_and_opaque() {
     let oversized = "a".repeat(129);
     for id in ["", " ", "a\n", oversized.as_str()] {
-        let row = CatalogueSourceRow { id: Some(id), ..A };
+        let row = CatalogueSourceRow {
+            id: Some(id),
+            ..A
+        };
         assert_eq!(
             profile_catalogue(&[row], LIMITS),
             Err(CatalogueValidationError::InvalidIdentifier)
