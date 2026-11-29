@@ -3,6 +3,7 @@
 //! Synthetic-only DEV. No live-source, database, storage or transport capability.
 
 pub mod catalogue;
+pub mod catalogue_discovery;
 pub mod domain;
 pub mod fingerprint;
 
