@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "datasets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "publisher": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source": {
+            "type": "string",
+            "format": "uri"
+          },
+          "access": {
+            "type": "string",
+            "format": "uri"
+          },
+          "license": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cadence": {
+            "type": "string",
+            "minLength": 1
+          },
+          "priority": {
+            "enum": [
+              "P0",
+              "P1",
+              "P2",
+              "P3"
+            ]
+          },
+          "enabled": {
+            "const": false
+          },
+          "evidence_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "verification": {
+            "const": "documentation_only"
+          }
+        },
+        "required": [
+          "id",
+          "publisher",
+          "source",
+          "access",
+          "license",
+          "cadence",
+          "priority",
+          "enabled",
+          "evidence_date",
+          "verification"
+        ]
+      },
+      "minItems": 1
+    }
+  },
+  "required": [
+    "datasets"
+  ]
+}
