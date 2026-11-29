@@ -1,6 +1,6 @@
 # Rust dependency and MSRV audit
 
-Date: 2026-11-29. Status: source research completed for primary candidates; resolved graph, security scan and build acceptance pending. Normative standard: Portfolio Engineering Standard v1.5.0. Reviewed contracts frozen at e274086ed55adcb0138465fef0b26ec2f0eafaa6; no changes to contracts in this milestone.
+Date: 2026-11-29. Status: candidate resolution and compile check reviewer-reported; TLS provider correction proposed; corrected graph, security scan and build acceptance pending. Normative standard: Portfolio Engineering Standard v1.5.0. Reviewed contracts frozen at e274086ed55adcb0138465fef0b26ec2f0eafaa6; no changes to contracts in this milestone.
 
 ## Toolchain decision (proposed)
 
@@ -32,11 +32,43 @@ Deferred direct packages: serde_json, chrono/time, SHA-256, decimal, UUID, archi
 ## Compatibility hazards and feature policy
 
 - DataFusion 56 was published 2026-11-24 and uses Arrow/Parquet 60, object_store 0.14. Its documented Arrow dependency is ^60.1.0; choose the aligned 60.2.0 pair for trial, not independent latest majors. Confirm the Parquet constraint, resolved arrow-array/arrow-schema/data families and RecordBatch exchange via cargo tree and an actual Parquet round trip. DataFusion-common evidence: https://docs.rs/crate/datafusion-common/56.0.0. Avoid duplicate Arrow major/type graphs; defer DataFusion until query milestone and compare 55/54 only if supported and justified by measured compatibility/security risk. Recent release is a risk, not grounds for an automatic downgrade.
-- async-graphql-axum 7.2.1 declares Axum 0.8.1-compatible dependency. Align core, adapter, parser, derive and value crate versions in resolved graph; test HTTP/SDL parity. No GraphQL playground by default. Do not infer compatibility from matching major alone.
-- SQLx: PostgreSQL-only, Tokio runtime, macros/migrations and a reviewed rustls TLS backend; disable unrelated MySQL/SQLite/default features where possible. Match sqlx-cli to library version. Commit generated .sqlx metadata only after real queries. Offline compile and ephemeral PostgreSQL migration/prepare-check lanes are separate.
-- Reqwest: disable unnecessary defaults; explicitly choose rustls, streaming and required codecs. Validate native TLS/OpenSSL exclusion and redirect/timeout policy; source transfer hashes must reflect defined stored representation, not accidental transparent decoding. Inspect actual crypto providers and native build requirements (ring/aws-lc-rs); test CA verification, no dangerous certificate overrides. Do not force rustls as a direct dependency unless needed.
-- Tokio: select runtime, macros, net, time, sync, fs and IO capabilities only where used. Tower middleware must not block async workers; cap CPU-bound Arrow/DataFusion work. Verify tower-http 0.7 middleware compatibility with the selected Axum HTTP/body types.
+- async-graphql-axum 7.2.1 declares Axum 0.8.1-compatible dependency. Align core, adapter, parser, derive and value crate versions in resolved graph; test HTTP/SDL parity. Track async-graphql 8 prereleases separately; retain stable 7.2.1 for the candidate baseline. No GraphQL playground by default. Do not infer compatibility from matching major alone.
+- SQLx: PostgreSQL-only, Tokio runtime, macros/migrations and explicit tls-rustls-ring-webpki; disable unrelated MySQL/SQLite/default features where possible. Match sqlx-cli to library version. Commit generated .sqlx metadata only after real queries. Offline compile and ephemeral PostgreSQL migration/prepare-check lanes are separate.
+- Reqwest: default-features=false; explicitly choose rustls-no-provider, streaming and required codecs. Do not enable rustls or default-tls features that select AWS-LC. Validate native TLS/OpenSSL exclusion and redirect/timeout policy; source transfer hashes must reflect defined stored representation, not accidental transparent decoding. Inspect actual crypto providers and native build requirements (ring/aws-lc-rs); test CA verification, no dangerous certificate overrides. Direct rustls dependency is justified in executable composition roots for explicit provider initialization.
+- Tokio: select runtime, macros, net, time, sync, fs and IO capabilities only where used. Tower middleware must not block async workers; cap CPU-bound Arrow/DataFusion work. Reviewer observed tower-http 0.6.11 via Reqwest alongside 0.7.1; permit this narrowly documented duplication if types do not cross adapter boundaries. Verify middleware compatibility.
 - OpenTelemetry bridge versions are not synchronized with SDK versions. Defer exporter choice until trace/metric integration; inspect bridge dependency and OTLP protocol features to avoid mismatched SDKs. No external telemetry service assumed.
+
+## TLS provider decision (proposed after review)
+
+Select ring consistently across API and worker. SQLx 0.9.1 documents explicit tls-rustls-ring-webpki (bundled WebPKI roots); Reqwest 0.13.5 documents rustls-no-provider for supplying ring instead of its default AWS-LC provider. Rustls 0.23.46 supports explicit process-level provider installation. Compared with AWS-LC, ring reduces native build requirements for this initial cross-platform baseline; ring still requires supported native compilation tooling. No FIPS or comparative performance claim is made.
+
+Candidate feature fragments (not a production manifest):
+
+```toml
+reqwest = { version = "=0.13.5", default-features = false, features = ["rustls-no-provider", "stream", "json"] }
+sqlx = { version = "=0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate", "tls-rustls-ring-webpki"] }
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+```
+
+Initialize once at the start of each API and worker process, before constructing any client, pool or listener; any future TLS-using executable follows the same rule. Prefer a shared initialization function invoked by composition roots, never hidden library global initialization. Fail startup cleanly with a non-secret diagnostic if installation fails; do not ignore the error or silently select another provider. Tests requiring process initialization must isolate processes or coordinate one-time setup.
+
+```rust
+rustls::crypto::ring::default_provider()
+    .install_default()
+    .map_err(|_| "TLS crypto provider already installed")?;
+```
+
+This is an illustrative fragment for a Result-returning entry point, not compiled code. Require cargo tree --locked -e features -i rustls (disambiguate version if needed) for each binary, target and intended feature set; fail on aws_lc_rs feature activation, unexpected TLS backends or duplicate incompatible rustls graphs in the linked runtime. Cargo feature unification can reintroduce a provider indirectly. Inspect build/dev dependency graphs separately. Match sqlx-cli TLS selection to policy where supported. Test separate-process startup for both executables, HTTPS against controlled trusted and untrusted certificates, PostgreSQL TLS with hostname and CA verification (verify-full), and negative cases. Never disable certificate or hostname checks. Retain TLS 1.2/1.3 per reviewed security policy. Custom trust roots only through explicit trusted configuration. Recheck after dependency upgrades. Corrected resolution and runtime tests are required before accepting pins.
+
+References (checked 2026-11-29):
+- https://docs.rs/reqwest/0.13.5/reqwest/tls/index.html
+- https://docs.rs/sqlx/0.9.1/sqlx/
+- https://docs.rs/crate/sqlx/0.9.1/features
+- https://docs.rs/rustls/0.23.46/rustls/crypto/struct.CryptoProvider.html
+
+## Reviewer evidence (original feature set)
+
+Owner comment on PR 8 at 108c426: https://github.com/zhixe/rakyatdata/pull/8#issuecomment-7251515699. Reports all 16 releases exist and manifest Rust-version/license metadata checked; async-graphql-axum has no declared Rust floor. With rustc 1.97.0, edition 2024, rust-version 1.95 and exact candidate pins/minimal features, Cargo resolved 461 packages, lockfile SHA-256 prefix 2f7f2ea2adb68d9c, one Arrow family 60.2.0, and cargo check --locked passed in approximately two minutes on two cores. Reported runtime panic constructing rustls ClientConfig with both ring and AWS-LC enabled. The original lockfile/fixture were not supplied here; this evidence applies only to reviewer configuration, not the amended features. Approval conditional on provider decision. Exact 1.95.0 and 1.100.1 builds, clippy, tests, audit/deny and SBOM not covered.
 
 ## License and supply-chain policy
 
@@ -52,4 +84,4 @@ Proposed permissive allowlist for actual graph review: MIT, Apache-2.0, ISC, BSD
 
 ## Evidence and blockers
 
-Registry/documentation research conducted 2026-11-29; some exact version-specific Cargo.toml URLs could not be opened, and cached latest manifests are not always current. Exact manifest metadata marked unverified where needed. Current execution container has neither cargo nor rustc on PATH; no dependency resolution, compilation, runtime tests, full license scan or advisory scan performed. No production dependencies installed. This is a candidate matrix and actionable verification plan, not acceptance of a compatible graph. Independent review pending. Portfolio sync deferred.
+Registry/documentation research conducted 2026-11-29; some exact version-specific Cargo.toml URLs could not be opened, and cached latest manifests are not always current. Exact manifest metadata marked unverified where needed. Current execution container has neither cargo nor rustc on PATH; no dependency resolution, compilation, runtime tests, full license scan or advisory scan independently performed here. Reviewer results above apply to the original feature set. No production dependencies installed. This is a candidate matrix and actionable verification plan, not acceptance of a compatible graph. Reviewer feedback received; corrected policy approval and verification pending. Portfolio sync deferred.
