@@ -1,6 +1,6 @@
 # Storage and export revision blueprint
 
-Status: proposed follow-up to owner review of 013dbfc. This intentionally proposes a later contract revision; existing OpenAPI, manifest schemas and download behavior are unchanged by this document. Separate logical dataset publication from physical representation generation.
+Status: proposed contract amendment responding to owner review of 210b9c4. Separate logical dataset publication from physical representation generation.
 
 ## Identity and invariants
 
@@ -11,9 +11,11 @@ Proposed keys:
 - artifact_blob: sha256, size_bytes, private storage_key.
 - export_revision: (dataset_id, version_id, format, export_revision), blob hash FK, serializer revision/config fingerprint, media type, created_at, publication state.
 - current_export: (dataset_id, version_id, format), composite FK to export_revision.
-- immutable export manifest revision: version ID plus immutable manifest revision, lists exact export tuples and public hash/size/media type, no storage key. A mutable discovery pointer can expose current manifest revision without changing historical manifest bytes.
+- export_revision is unique within dataset_id; current_export uses a composite FK covering dataset, version, format and revision. The public logical manifest never includes physical exports.
 
-The current public manifest URL is already specified as immutable by version alone. Do NOT silently change those bytes by adding or switching exports. Proposed contract amendment: retain the original manifest as immutable, add a revision-qualified export-manifest identity and mutable export discovery endpoint; optionally extend future manifest schema with explicitly pinned export references at initial publication only. Exact endpoint names, schema changes, client compatibility and rollout need separate approval. Existing version-only download URL cannot become a mutable alias while advertised immutable; preserve its initial representation. Proposed explicit export_revision query parameter selects a distinct immutable representation, with discovery for newer revisions. A range request must pin both identities when using revision-aware URLs; legacy version-only range remains pinned to initial export. New revisions never alter old cached representations. Do not implement before the contract change is approved.
+## Public contract
+
+GET /v1/datasets/{id}/download?version=X&format=Y resolves the current export and returns 307 to /v1/datasets/{id}/exports/{export_revision}. Anonymous pinned-version aliases cache privately for 30 seconds; latest revalidates and keyed requests use no-store. GET /v1/datasets/{id}/exports?version=X lists current revisions (REST and GraphQL exports query). Only the revision URL serves bytes or accepts ranges, with strong ETag, exact version and revision headers. Range and If-Range on discovery are rejected; clients resolve Location first. No legacy version-only immutable download path: no deployed clients to migrate. Logical manifests are immutable and export-independent. Serializer-only changes update current_export, never current_version or dataset.current_changed. Old revision URLs remain byte-stable for their retention period; faulty revisions can be superseded in discovery but browser caches cannot reliably be revoked. Never advertise long-lived caching for revocable data.
 
 ## Durable write protocol
 
@@ -29,4 +31,4 @@ Vary: X-API-Key is advisory only, not an authorization mechanism. Edge configura
 
 ## Required tests
 
-Crash after staging, after finalize and before/after metadata commit; concurrent duplicate jobs and stale fencing; hash collision/corruption handling; serializer revision with unchanged dataset pointer and no dataset event; prior manifest and legacy export bytes unchanged; 200/206 reconstruction and If-Range mismatch; cache key separation across export revisions; real edge bypass with warm cache; retention and garbage-collection races; backup and restore. None run yet.
+Crash after staging, after finalize and before/after metadata commit; concurrent duplicate jobs and stale fencing; hash collision/corruption handling; serializer revision with unchanged dataset pointer and no dataset event; logical manifest and prior revision bytes unchanged; 200/206 reconstruction and If-Range mismatch; cache key separation across export revisions; real edge bypass with warm cache; retention and garbage-collection races; backup and restore. None run yet.
