@@ -1,0 +1,3 @@
+# System architecture
+
+Draft ADR: modular Rust workspace, API and worker processes, PostgreSQL metadata, Arrow/Parquet and DataFusion. See [data architecture](data-architecture.md). Connector interfaces return bounded streams and provenance; storage owns durable artifacts; transform owns schema mapping; query owns read-only snapshot access. Dependency direction: domain contracts inward, adapters outward. API must not call upstream per user request. Start local filesystem; object storage and distributed queues require measured need. Failure isolation: worker crash leaves previous snapshot available; metadata outage returns explicit unavailable response. Review dependency versions and shared registry before implementation.
