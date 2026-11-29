@@ -61,7 +61,31 @@ if [[ "$mode" == constraints ]]; then
     exit 0
 fi
 
-# Only the disposable cluster receives the reader role and synthetic data.
+# Exercise the same reviewed grants intended for later environment provisioning.
+# Only this disposable cluster receives a passwordless synthetic login.
+"${psql[@]}" -c 'CREATE ROLE rakyatdata_catalogue_read NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT'
+"${psql[@]}" -c 'CREATE ROLE catalogue_reader LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT'
+"${psql[@]}" -c 'GRANT rakyatdata_catalogue_read TO catalogue_reader WITH INHERIT TRUE, SET FALSE, ADMIN FALSE'
+
+provision_reader() {
+    "${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/scripts/provision-catalogue-reader.sql"
+}
+
+# Reapplication must be safe and must not broaden privileges.
+provision_reader
+provision_reader
+
+# A broader pre-existing grant must cause a deliberate failure, not be ignored.
+"${psql[@]}" -c 'SET ROLE catalogue_owner' -c 'GRANT SELECT ON rakyatdata.source TO rakyatdata_catalogue_read'
+if provision_reader >"$scratch/provision-negative.log" 2>&1; then
+    echo "Unexpected success with excessive source privileges" >&2
+    exit 1
+fi
+grep -F 'Excessive catalogue relation privileges' "$scratch/provision-negative.log"
+"${psql[@]}" -c 'SET ROLE catalogue_owner' -c 'REVOKE SELECT ON rakyatdata.source FROM rakyatdata_catalogue_read'
+provision_reader
+
+# Seed synthetic data only after applying and checking the actual read policy.
 "${psql[@]}" -f "$root/tests/database/sqlx-catalogue.sql"
 cd "$root"
 export RAKYATDATA_TEST_SOCKET="$PGHOST"
