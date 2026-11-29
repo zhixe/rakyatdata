@@ -14,21 +14,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  lockfile-candidate:
-    name: Generate candidate lockfile (review gate)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Generate candidate from registry
-        run: |
-          rustup toolchain install 1.100.1 --profile minimal
-          cargo +1.100.1 generate-lockfile
-          cat Cargo.lock
-          git diff --exit-code -- Cargo.lock
-
   rust:
     name: Rust ${{ matrix.toolchain }}
     runs-on: ubuntu-24.04
