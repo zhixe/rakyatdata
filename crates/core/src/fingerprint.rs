@@ -3,6 +3,7 @@
 //! The format follows docs/logical-fingerprint.md. It is not a general JSON
 //! canonicalizer or a substitute for schema and domain validation.
 
+use crate::domain::{DatasetId, VersionId};
 use sha2::{Digest as _, Sha256};
 use std::fmt;
 
@@ -62,9 +63,9 @@ pub struct Partition<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct InputPin<'a> {
     /// Input dataset identifier.
-    pub dataset_id: &'a str,
+    pub dataset_id: DatasetId<'a>,
     /// Immutable input version identifier.
-    pub version_id: &'a str,
+    pub version_id: VersionId<'a>,
     /// Semantic role of the input.
     pub role: &'a str,
 }
@@ -77,7 +78,7 @@ pub struct InputPin<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct Snapshot<'a> {
     /// Stable dataset identifier.
-    pub dataset_id: &'a str,
+    pub dataset_id: DatasetId<'a>,
     /// Hash of the canonical approved schema.
     pub schema_fingerprint: Hash,
     /// Approved semantic transform revision.
@@ -121,7 +122,7 @@ impl Encoder {
         self.push("\"")?;
         for ch in value.chars() {
             let code = u32::from(ch);
-            if (0xfdd0..=0xfdef).contains(&code) || code & 0xffff >= 0xfffe {
+            if crate::is_noncharacter(ch) {
                 return Err(FingerprintError::Noncharacter);
             }
             match ch {
@@ -274,18 +275,18 @@ pub fn canonical_snapshot(
     out.push("{\"attribution\":")?;
     out.string(snapshot.attribution)?;
     out.push(",\"dataset_id\":")?;
-    out.string(snapshot.dataset_id)?;
+    out.string(snapshot.dataset_id.as_str())?;
     out.push(",\"fingerprint_algorithm\":\"rakyatdata.snapshot.v1\",\"input_pins\":[")?;
     for (index, pin) in pins.iter().enumerate() {
         if index != 0 {
             out.push(",")?;
         }
         out.push("{\"dataset_id\":")?;
-        out.string(pin.dataset_id)?;
+        out.string(pin.dataset_id.as_str())?;
         out.push(",\"role\":")?;
         out.string(pin.role)?;
         out.push(",\"version_id\":")?;
-        out.string(pin.version_id)?;
+        out.string(pin.version_id.as_str())?;
         out.push("}")?;
     }
     out.push("],\"license\":")?;

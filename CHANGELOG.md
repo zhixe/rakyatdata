@@ -16,3 +16,5 @@
 - Synthetic-only DEV authorized at f4a5750 (review comment 7253207936); integrated baseline at 9e3e48e. Initial dependency-free Rust core workspace, pinned toolchains and fail-closed TLS graph policy with synthetic Python tests. No runtime features or live connectors; Cargo/CI acceptance pending.
 
 - Added bounded restricted v1 canonical row/partition/snapshot fingerprint implementation and golden-vector tests in DEV. Python independently reproduced all eight documented digest cases; Rust and dependency lockfile acceptance pending CI. No production integrations or contract changes.
+
+- Added validated borrowed dataset/version identifiers, checked signed item/premise codes, exact integer-cent prices and artifact-specific binary64 recovery policy. Fingerprint snapshot/pin identifiers now require validated types without changing canonical bytes. Synthetic-only DEV; Python numerical oracle passed; Rust CI and review pending.
