@@ -12,3 +12,5 @@
 - Owner review of dded2ac (https://github.com/zhixe/rakyatdata/pull/11#issuecomment-7251882956) approves metadata simplification subject to excluding raw source hashes from logical identity. Proposed ingestion blueprint and canonical fingerprint vectors address that correction; no source or runtime validation implied.
 
 - Review at c0225d8 reproduced the partition vectors. ADR 0006 proposes independent PriceCatcher fact/lookup identity, pinned enriched reads, coalesced 15-minute managed warning checks and preserved append-only observations. Local Python reference vectors extended; runtime verification pending.
+
+- Synthetic-only DEV authorized at f4a5750 (review comment 7253207936); integrated baseline at 9e3e48e. Initial dependency-free Rust core workspace, pinned toolchains and fail-closed TLS graph policy with synthetic Python tests. No runtime features or live connectors; Cargo/CI acceptance pending.
