@@ -1,0 +1,3 @@
+# Database design
+
+Draft relational contract. agency 1:N dataset; dataset 1:N schema_version and ingestion_run; dataset 1:N dataset_version; version N:M artifact through lineage. current_version has dataset_id PK and composite FK (dataset_id, version_id) to prevent cross-dataset pointers. artifact SHA-256 PK; immutable storage key and byte length. Unique idempotency key on dataset, partition, content hash, transform revision. Job lease expiry and fencing token prevent stale worker publication. Publish in transaction after durable artifact verification. Index dataset/version and run start time; benchmark before adding indexes. Migration tests cover upgrade, rollback compatibility and concurrent publication. No SQL migrations authorized yet.
