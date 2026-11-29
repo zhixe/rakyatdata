@@ -1,5 +1,6 @@
 //! Golden vectors from the approved logical fingerprint specification.
 
+use rakyatdata_core::domain::{DatasetId, VersionId};
 use rakyatdata_core::fingerprint::{
     FingerprintError, InputPin, Partition, PartitionLimits, Snapshot, canonical_row,
     canonical_snapshot, hex_digest, partition_digest, snapshot_digest,
@@ -71,7 +72,7 @@ fn unicode_golden_vector() {
 
 fn fixture<'a>(partitions: &'a [Partition<'a>], pins: &'a [InputPin<'a>]) -> Snapshot<'a> {
     Snapshot {
-        dataset_id: "pricecatcher",
+        dataset_id: DatasetId::new("pricecatcher").unwrap(),
         schema_fingerprint: [0xaa; 32],
         transform_revision: "test-v1",
         source_id: "synthetic",
@@ -117,13 +118,13 @@ fn snapshot_order_and_semantic_changes() {
         logical_digest: [2; 32],
     };
     let a = InputPin {
-        dataset_id: "input",
-        version_id: "v1",
+        dataset_id: DatasetId::new("input").unwrap(),
+        version_id: VersionId::new("v1").unwrap(),
         role: "z",
     };
     let b = InputPin {
-        dataset_id: "input",
-        version_id: "v2",
+        dataset_id: DatasetId::new("input").unwrap(),
+        version_id: VersionId::new("v2").unwrap(),
         role: "é",
     };
     let first = canonical_snapshot(&fixture(&[p, q], &[a, b]), 16, 4096).unwrap();
@@ -131,7 +132,7 @@ fn snapshot_order_and_semantic_changes() {
     assert_eq!(first, second);
     assert!(first.find("\"key\":\"z\"").unwrap() < first.find("\"key\":\"é\"").unwrap());
     let changed = InputPin {
-        version_id: "v3",
+        version_id: VersionId::new("v3").unwrap(),
         ..a
     };
     assert_ne!(
@@ -151,12 +152,12 @@ fn duplicate_identities_rejected() {
         Err(FingerprintError::DuplicatePartition)
     );
     let pin = InputPin {
-        dataset_id: "input",
-        version_id: "v1",
+        dataset_id: DatasetId::new("input").unwrap(),
+        version_id: VersionId::new("v1").unwrap(),
         role: "semantic",
     };
     let changed = InputPin {
-        version_id: "v2",
+        version_id: VersionId::new("v2").unwrap(),
         ..pin
     };
     assert_eq!(
