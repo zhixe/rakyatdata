@@ -1,3 +1,7 @@
-# Contributor and agent contract
+# Contributor and agent instructions
 
-Read [Phase 0 blueprint](docs/phase-0.md) before changing scope. Portfolio Engineering Standard v1.5.0 governs this project; request it from the maintainer if unavailable. No production code until Phase 0 approval. Rust-first, meaningful rustdoc, reusable typed contracts, no redundant code or fabricated checks. Treat upstream data as untrusted. Work on isolated branches targeting develop; independent review, staging validation and explicit production approval are mandatory. Record evidence and blockers; never publish secrets.
+Mandatory baseline: Portfolio Engineering Standard v1.5.0 (canonical workspace copy; obtain before implementation). Read approved project contracts and record source revision, assumptions, evidence and acceptance criteria. Do not expand scope silently. Phase 0 only until research approval.
+
+Rust-first; prefer composition, reusable typed interfaces, meaningful Rustdoc and minimal dependencies. No redundant code, fake integrations, invented tests or approvals. Use lowercase kebab-case custom paths and idiomatic Rust snake_case. Keep required ecosystem filenames unchanged.
+
+Feature branches target develop (DEV), then staging (STG), then main (PROD) after gates and independent review. Conventional Commits, SemVer, immutable signed release tags, changelog and rollback evidence. Never bypass approval or fabricate delegation. Synchronize canonical portfolio tracker; report blockers. No secrets, private citizen data or unauthorized redistribution. Verify source licenses and rate limits. Documentation is first-class and must match actual code.
