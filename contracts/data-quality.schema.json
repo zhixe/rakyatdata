@@ -45,6 +45,13 @@
           }
         }
       }
+    },
+    "version_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
     }
   },
   "required": [
@@ -52,6 +59,32 @@
     "run_id",
     "checked_at",
     "status",
-    "checks"
+    "checks",
+    "version_id"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "passed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "version_id": {
+            "type": "string"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "version_id": {
+            "type": "null"
+          }
+        }
+      }
+    }
   ]
 }
