@@ -4,7 +4,7 @@ set -euo pipefail
 
 mode="${1:-constraints}"
 case "$mode" in
-    constraints|sqlx-bootstrap|sqlx-check) ;;
+    constraints|sqlx-check) ;;
     *) echo "Unsupported catalogue test mode" >&2; exit 2 ;;
 esac
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -70,28 +70,14 @@ export DATABASE_URL="postgresql://catalogue_reader@localhost/rakyatdata_ci?host=
 unset SQLX_OFFLINE_DIR
 export SQLX_OFFLINE=false
 
-if [[ "$mode" == sqlx-bootstrap ]]; then
-    cargo metadata --format-version 1 >/dev/null
-    echo "BEGIN GENERATED Cargo.lock"
-    cat Cargo.lock
-    echo "END GENERATED Cargo.lock"
-    cargo sqlx prepare --workspace -- --locked --all-targets --all-features
-    for file in .sqlx/query-*.json; do
-        echo "BEGIN GENERATED $file"
-        cat "$file"
-        echo "END GENERATED $file"
-    done
-else
-    cargo sqlx prepare --check --workspace -- --locked --all-targets --all-features
-fi
+cargo sqlx prepare --check --workspace -- --locked --all-targets --all-features
 
 export SQLX_OFFLINE=true
 cargo test --locked --offline -p rakyatdata-metadata --test catalogue -- --ignored
 
-# Candidate generation is NOT an acceptance bypass: uncommitted generated
-# files fail the required database check, including untracked query metadata.
+# Ensure online preparation and locked tests do not modify reviewed artifacts.
 git diff --exit-code -- Cargo.lock .sqlx
 if [[ -n "$(git status --porcelain --untracked-files=all -- Cargo.lock .sqlx)" ]]; then
-    echo "Commit reviewed generated lockfile and query metadata before merge" >&2
+    echo "Unexpected change to committed lockfile or query metadata" >&2
     exit 1
 fi
