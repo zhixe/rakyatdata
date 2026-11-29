@@ -24,3 +24,5 @@
 - Proposed PostgreSQL 16 initial metadata engine via ADR 0007; strengthen composite source primary-key and PUBLIC privilege regression tests against permissive default ACLs in isolated CI. No migration or dependency changes; updated database tests pending CI.
 
 - Revised initial PostgreSQL target from 16 to 18 after review; CI installs signed PGDG packages with verified repository key, enforces major 18 and reruns unchanged catalogue migration and strengthened fixtures. New CI and required-check transition pending; SQLx adapter follows.
+
+- Introduced read-only SQLx catalogue lookup, internal core projection and isolated restricted-reader integration test. Draft CI generates actual lockfile/query metadata; acceptance blocked pending committed generated files, online prepare-check and both locked Rust lanes.
