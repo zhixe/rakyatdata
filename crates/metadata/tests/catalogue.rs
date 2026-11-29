@@ -2,8 +2,8 @@
 
 use std::{path::Path, time::Duration};
 
-use rakyatdata_core::domain::DatasetId;
-use rakyatdata_metadata::find_dataset;
+use rakyatdata_core::catalogue::{CatalogueError, get_dataset};
+use rakyatdata_metadata::PgCatalogueReader;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions, PgSslMode};
 
 #[tokio::test]
@@ -28,10 +28,8 @@ async fn catalogue_read_and_privilege_boundary() {
         .await
         .unwrap();
 
-    let dataset = find_dataset(&pool, DatasetId::new("synthetic_dataset").unwrap())
-        .await
-        .unwrap()
-        .unwrap();
+    let reader = PgCatalogueReader::new(pool.clone());
+    let dataset = get_dataset(&reader, "synthetic_dataset").await.unwrap();
     assert_eq!(dataset.dataset_id, "synthetic_dataset");
     assert_eq!(dataset.publisher, "Synthetic publisher");
     assert_eq!(dataset.source_url, "https://example.invalid/catalogue");
@@ -39,17 +37,16 @@ async fn catalogue_read_and_privilege_boundary() {
     assert!(!dataset.enabled);
     assert_eq!(dataset.agency_ids, ["a_agency", "z_agency"]);
 
-    let empty = find_dataset(&pool, DatasetId::new("empty_dataset").unwrap())
-        .await
-        .unwrap()
-        .unwrap();
+    let empty = get_dataset(&reader, "empty_dataset").await.unwrap();
     assert!(empty.agency_ids.is_empty());
     assert!(empty.license.is_none());
-    assert!(
-        find_dataset(&pool, DatasetId::new("missing_dataset").unwrap())
-            .await
-            .unwrap()
-            .is_none()
+    assert_eq!(
+        get_dataset(&reader, "missing_dataset").await,
+        Err(CatalogueError::NotFound)
+    );
+    assert_eq!(
+        get_dataset(&reader, "INVALID").await,
+        Err(CatalogueError::InvalidIdentifier)
     );
 
     // Static negative probes; no user-controlled SQL is accepted.
@@ -70,4 +67,8 @@ async fn catalogue_read_and_privilege_boundary() {
         Some("42501")
     );
     pool.close().await;
+    assert_eq!(
+        get_dataset(&reader, "synthetic_dataset").await,
+        Err(CatalogueError::Unavailable)
+    );
 }
