@@ -1,6 +1,6 @@
 # PostgreSQL metadata architecture
 
-Status: proposed design, not migrations. Normative standard: Portfolio Engineering Standard v1.5.0. Approved frozen transport checkpoint e274086; TLS policy checkpoint 833a4f0. PostgreSQL is the control plane for provenance, durable publication and scheduling; normalized Parquet and materialized exports remain in artifact storage. Do not import bulk PriceCatcher rows into metadata tables. Neon is the preferred managed candidate, local PostgreSQL for isolated development; no instance or spending authorized. Pin a supported PostgreSQL major after provider/extension compatibility review; use portable core SQL first.
+Status: proposed design, not migrations. Normative standard: Portfolio Engineering Standard v1.5.0. Approved frozen transport checkpoint e274086; TLS policy checkpoint 833a4f0. PostgreSQL is the control plane for provenance, durable publication and scheduling; normalized Parquet and materialized exports remain in artifact storage. Do not import bulk PriceCatcher rows into metadata tables. Neon is the preferred managed candidate, local PostgreSQL for isolated development; no instance or spending authorized. Proposed initial PostgreSQL 16 target (see [ADR 0007](adr/0007-postgresql-major.md)); confirm owner acceptance before SQLx adoption, managed availability before provisioning, and supported security patch before STG/PROD. Use portable core SQL first.
 
 ## Entity model and phased schema
 

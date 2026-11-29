@@ -20,3 +20,5 @@
 - Added validated borrowed dataset/version identifiers, checked signed item/premise codes, exact integer-cent prices and artifact-specific binary64 recovery policy. Fingerprint snapshot/pin identifiers now require validated types without changing canonical bytes. Synthetic-only DEV; Python numerical oracle passed; Rust CI and review pending.
 
 - Added initial disabled catalogue PostgreSQL migration, synthetic constraint/privilege fixtures and isolated PostgreSQL 16 CI lane. SQLx adapter/offline metadata follow schema acceptance; database execution pending CI.
+
+- Proposed PostgreSQL 16 initial metadata engine via ADR 0007; strengthen composite source primary-key and PUBLIC privilege regression tests against permissive default ACLs in isolated CI. No migration or dependency changes; updated database tests pending CI.
