@@ -1,0 +1,3 @@
+# Algorithm specification
+
+Fetch: acquire shared upstream permit, conditional GET if supported, stream bounded bytes and hash, retry transient failures with jitter and Retry-After. Ingest: compare partition hash and transform revision; skip identical committed work; validate schema and domain constraints; quarantine incompatible input. Publish: verify durable artifacts, acquire fenced lease, atomically update metadata pointer; retry idempotently. Query: pin version, validate filter, prune partitions, push predicates, stable ordering and bounded cursor. Test interrupted writes, late corrections, duplicate retries, lease expiry and invalid cursors. Do not invent natural keys before source profiling.
