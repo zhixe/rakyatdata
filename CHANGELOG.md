@@ -14,3 +14,5 @@
 - Review at c0225d8 reproduced the partition vectors. ADR 0006 proposes independent PriceCatcher fact/lookup identity, pinned enriched reads, coalesced 15-minute managed warning checks and preserved append-only observations. Local Python reference vectors extended; runtime verification pending.
 
 - Synthetic-only DEV authorized at f4a5750 (review comment 7253207936); integrated baseline at 9e3e48e. Initial dependency-free Rust core workspace, pinned toolchains and fail-closed TLS graph policy with synthetic Python tests. No runtime features or live connectors; Cargo/CI acceptance pending.
+
+- Added bounded restricted v1 canonical row/partition/snapshot fingerprint implementation and golden-vector tests in DEV. Python independently reproduced all eight documented digest cases; Rust and dependency lockfile acceptance pending CI. No production integrations or contract changes.
