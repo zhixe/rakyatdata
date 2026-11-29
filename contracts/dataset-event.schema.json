@@ -15,19 +15,44 @@
       "type": "string",
       "minLength": 1
     },
-    "published_at": {
+    "type": {
+      "const": "dataset.current_changed"
+    },
+    "changed_at": {
       "type": "string",
       "format": "date-time"
     },
-    "type": {
-      "const": "dataset.published"
+    "previous_version_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "schema_fingerprint": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "manifest_url": {
+      "type": "string",
+      "format": "uri-reference"
+    },
+    "reason": {
+      "enum": [
+        "publication",
+        "rollback"
+      ]
     }
   },
   "required": [
     "event_id",
     "dataset_id",
     "version_id",
-    "published_at",
-    "type"
+    "type",
+    "changed_at",
+    "previous_version_id",
+    "schema_fingerprint",
+    "manifest_url",
+    "reason"
   ]
 }
