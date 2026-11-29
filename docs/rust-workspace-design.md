@@ -45,6 +45,8 @@ Workspace uses inherited package metadata, dependencies and lint policy. Each cr
 | api | Composition root, configuration, server lifecycle | domain, application, metadata, artifacts, query, transport, telemetry |
 | worker | Composition root, scheduling and ingestion lifecycle | domain, application, sources, metadata, artifacts, transform, telemetry |
 
+The domain and application modules may initially live in one core crate; split only when independent boundaries or measured maintenance needs justify it. The tree shows target boundaries, not required initial crates.
+
 Dependencies are directed toward domain/application; no application dependency on concrete adapters, no transport-to-source calls, no cross-adapter cycles. Application ports expose domain values, not SQLx rows or DataFusion plans. Bounded record-batch data plane may use Arrow interfaces at a dedicated application boundary rather than row-wise domain allocation; isolate that dependency and benchmark before finalizing. Keep Tokio runtime construction in executable composition roots; do not start hidden runtimes in libraries. Share one query service for REST and GraphQL. No new CLI, broker or web frontend until justified.
 
 ## Candidate technology inventory (not pinned)
@@ -64,3 +66,7 @@ Bound request body, predicate counts, IN cardinality, GraphQL depth/cost, query 
 ## Acceptance
 
 Before creating crates, approve dependency/MSRV/license matrix and contract drift strategy. Before promotion: cargo fmt, clippy, build, test, rustdoc, public symbol documentation target, dependency audit, secret scanning, SBOM, reproducibility, source/license evidence and independently reviewed critical paths. Test real adapters in isolated environments, synthetic data in DEV, sanitized or synthetic STG, live only approved PROD. No tests executed by this document. No production implementation authorized.
+
+## SQLx build policy
+
+Commit generated `.sqlx/` query metadata when the first checked SQLx queries exist. Default compile and test build lanes use SQLX_OFFLINE=true without a live database; a separate schema-check lane provisions ephemeral PostgreSQL, applies migrations and runs cargo sqlx prepare --check --workspace with matching pinned CLI and feature/target coverage, online and without production credentials. Regenerate metadata when SQL or migrations change. Integration tests still require a real isolated database. Reference: https://github.com/transact-rs/sqlx/blob/main/sqlx-cli/README.md
