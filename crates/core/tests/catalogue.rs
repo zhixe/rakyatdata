@@ -125,6 +125,9 @@ fn service_errors_do_not_include_untrusted_values_or_backend_details() {
         "invalid dataset identifier"
     );
     assert_eq!(CatalogueError::NotFound.to_string(), "dataset not found");
-    assert_eq!(CatalogueError::Unavailable.to_string(), "catalogue unavailable");
+    assert_eq!(
+        CatalogueError::Unavailable.to_string(),
+        "catalogue unavailable"
+    );
     assert_eq!(CatalogueUnavailable.to_string(), "catalogue unavailable");
 }
