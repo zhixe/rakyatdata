@@ -61,7 +61,12 @@ fn codes_narrow_without_truncation_or_sentinel_loss() {
         assert_eq!(ItemCode::new(i64::from(value)).unwrap().get(), value);
         assert_eq!(PremiseCode::new(i64::from(value)).unwrap().get(), value);
     }
-    for value in [i64::MIN, i64::from(i32::MIN) - 1, i64::from(i32::MAX) + 1, i64::MAX] {
+    for value in [
+        i64::MIN,
+        i64::from(i32::MIN) - 1,
+        i64::from(i32::MAX) + 1,
+        i64::MAX,
+    ] {
         assert_eq!(ItemCode::new(value), Err(DomainError::CodeOutOfRange));
         assert_eq!(PremiseCode::new(value), Err(DomainError::CodeOutOfRange));
     }
