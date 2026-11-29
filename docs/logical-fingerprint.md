@@ -41,7 +41,7 @@ The five vectors were independently reproduced by the owner at c0225d8 and rerun
 
 ## Synthetic Unicode and full snapshot vectors
 
-Row input (already normalized, illustrative separate schema): ["é","e\\u0301","中","😀","\\u0000\\b\\t\\n\\f\\r\\u001f","\\\"\\\\/",null]. JSON escapes denote decoded characters; preserve composed/decomposed strings separately. Canonical row UTF-8 hex:
+Row input (already normalized, illustrative separate schema): ["é","é","中","😀","\u0000\b\t\n\f\r\u001f","\"\\/",null]. JSON escapes denote decoded characters; preserve composed/decomposed strings separately. Canonical row UTF-8 hex:
 
 ```text
 5b22c3a9222c2265cc81222c22e4b8ad222c22f09f9880222c225c75303030305c625c745c6e5c665c725c7530303166222c225c225c5c2f222c6e756c6c5d
