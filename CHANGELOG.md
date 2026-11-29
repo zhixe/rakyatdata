@@ -30,3 +30,5 @@
 - Added shared catalogue read port and application service with validated IDs, distinct not-found/unavailable errors and no backend diagnostics in results. PostgreSQL adapter now implements the port; five new core tests and extended isolated integration coverage pending CI. SQL query, generated metadata and dependencies unchanged.
 
 - Added reviewed catalogue reader provisioning with column-scoped grants, isolated role validation and regression fixtures; documented correlated redacted backend diagnostics as a telemetry acceptance gate. No managed provisioning performed; CI pending.
+
+- Added isolated inherited-owner membership regression test for catalogue capability provisioning, including exact rejection and no residual read grants after rollback. Existing accepted provisioning SQL unchanged; CI pending.

@@ -74,6 +74,21 @@ fi
 "${psql[@]}" -c 'DROP ROLE rakyatdata_catalogue_read'
 # Apply the reviewed provisioning SQL using disposable roles only.
 "${psql[@]}" -c 'CREATE ROLE rakyatdata_catalogue_read NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'
+
+# A capability role must never acquire privileges through another role.
+"${psql[@]}" -c 'GRANT catalogue_owner TO rakyatdata_catalogue_read WITH INHERIT TRUE, SET FALSE, ADMIN FALSE'
+if "${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/catalogue-reader.sql" >"$scratch/membership-negative.log" 2>&1; then
+    echo "Capability role with parent membership unexpectedly accepted" >&2
+    exit 1
+fi
+grep -F 'catalogue capability role must not inherit other roles' "$scratch/membership-negative.log"
+"${psql[@]}" -c 'REVOKE catalogue_owner FROM rakyatdata_catalogue_read'
+
+# After removing the synthetic parent membership, verify that the failed
+# provisioning attempt did not leave direct catalogue privileges behind.
+remaining_privileges="$("${psql[@]}" -Atc "SELECT has_schema_privilege('rakyatdata_catalogue_read', 'rakyatdata', 'USAGE') OR has_any_column_privilege('rakyatdata_catalogue_read', 'rakyatdata.dataset', 'SELECT') OR has_any_column_privilege('rakyatdata_catalogue_read', 'rakyatdata.dataset_agency', 'SELECT')")"
+[[ "$remaining_privileges" == f ]] || { echo "Rejected provisioning left catalogue grants" >&2; exit 1; }
+
 "${psql[@]}" -c 'CREATE ROLE catalogue_reader LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT NOREPLICATION NOBYPASSRLS'
 "${psql[@]}" -c 'GRANT rakyatdata_catalogue_read TO catalogue_reader'
 "${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/catalogue-reader.sql"
