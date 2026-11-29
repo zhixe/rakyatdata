@@ -1,0 +1,3 @@
+# API contracts
+
+Draft, not live. REST GET /v1/datasets, /v1/agencies and /v1/datasets/{id}/{records,schema,versions,freshness,quality,download}; dataset metadata at /v1/datasets/{id}. GraphQL POST /graphql; typed domain queries, shared query service. Cursor binds dataset version, filter and sort; reject mismatch. Default 100, maximum 1000 proposed. Responses include data, source, license, version, freshness, next_cursor and request_id. RFC 9457 errors: 400 invalid filter, 404 unknown dataset, 409 incompatible cursor, 429 limit, 503 unavailable. Never silently substitute latest snapshot. WebSocket events later, reconnect by event ID or full resync. OpenAPI/SDL generation and compatibility tests required before release.
