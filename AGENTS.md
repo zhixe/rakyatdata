@@ -1,6 +1,6 @@
 # Contributor and agent instructions
 
-Mandatory baseline: Portfolio Engineering Standard v1.5.0 (canonical workspace copy; obtain before implementation). Read approved project contracts and record source revision, assumptions, evidence and acceptance criteria. Do not expand scope silently. Phase 0 only until research approval.
+Mandatory baseline: Portfolio Engineering Standard v1.5.0 (canonical workspace copy; obtain before implementation). Read approved project contracts and record source revision, assumptions, evidence and acceptance criteria. Do not expand scope silently. Synthetic-only DEV implementation approved in review of f4a5750 (comment 7253207936). Implement reviewed slices in order; keep all live connectors disabled. CI and owner review are mandatory before merge. Source activation, STG and PROD require separate gates.
 
 Rust-first; prefer composition, reusable typed interfaces, meaningful Rustdoc and minimal dependencies. No redundant code, fake integrations, invented tests or approvals. Use lowercase kebab-case custom paths and idiomatic Rust snake_case. Keep required ecosystem filenames unchanged.
 
