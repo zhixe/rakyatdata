@@ -1,0 +1,3 @@
+# Implementation roadmap
+
+Phase 0: complete source/license and competitive audit, ADR review, independent approval. Phase 1: catalogue connector and synthetic fixtures. Phase 2: price, blood and weather ingestion with atomic versions. Phase 3: REST/GraphQL and exports. Phase 4: documentation portal and justified SDK/CLI. Phase 5: STG acceptance, security, performance and recovery; approved PROD promotion only. Each milestone requires evidence, changelog and canonical tracker sync. No production implementation authorized. Proposed version sequence 0.1 foundation through 0.9 validation, 1.0 approved stable release.
