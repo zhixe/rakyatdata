@@ -1,0 +1,3 @@
+# Product specification
+
+Draft; Phase 0. RakyatData serves licensed Malaysian public data, not private citizen records. Personas: learner needs a first successful query; developer needs stable typed filters; researcher needs reproducible versions; AI client needs machine-readable provenance. MVP: catalogue, price, blood donation and weather ingestion; normalized records, version history, REST/GraphQL and exports. CivicLens, MCP, commercial hosting and international expansion are separate scope. Success: three domains, repeatable snapshots, attribution on every response and zero mandatory paid dependencies. No live service yet.
