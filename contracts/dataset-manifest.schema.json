@@ -71,7 +71,8 @@
             "minLength": 1
           }
         }
-      }
+      },
+      "description": "Internal normalized snapshot artifacts only; export representations are tracked separately."
     }
   },
   "required": [
