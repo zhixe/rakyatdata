@@ -6,7 +6,7 @@ scalar Decimal
 scalar JSON
 enum FreshnessStatus { FRESH DELAYED FAILED QUARANTINED UNKNOWN }
 type Freshness { status: FreshnessStatus!, retrievedAt: DateTime, sourcePublishedAt: DateTime }
-type Dataset { id: ID!, publisher: String!, source: String!, license: String, enabled: Boolean!, currentVersion: ID }
+type Dataset { id: ID!, publisher: String!, agencyIds: [ID!]!, source: String!, license: String, enabled: Boolean!, currentVersion: ID }
 type Provenance { datasetId: ID!, versionId: ID!, source: String!, publisher: String!, license: String!, freshness: Freshness! }
 type DatasetPage { data: [Dataset!]!, nextCursor: String, requestId: ID! }
 type RecordPage { data: [JSON!]!, metadata: Provenance!, nextCursor: String, requestId: ID! }
@@ -15,9 +15,25 @@ type PricePage { data: [PriceRecord!]!, metadata: Provenance!, nextCursor: Strin
 enum FilterOperator { EQ NE LT LTE GT GTE IN }
 input Filter { field: String!, operator: FilterOperator!, value: JSON! }
 input PriceFilter { from: Date, to: Date, premiseCode: Int, itemCode: Int }
+type Agency { id: ID!, name: String! }
+type AgencyPage { data: [Agency!]!, nextCursor: String, requestId: ID! }
+type Field { name: String!, logicalType: String!, nullable: Boolean! }
+type DatasetSchema { datasetId: ID!, versionId: ID!, schemaFingerprint: String!, fields: [Field!]! }
+scalar Long
+type Artifact { sha256: String!, sizeBytes: Long! }
+type Manifest { datasetId: ID!, versionId: ID!, schemaFingerprint: String!, source: String!, publisher: String!, license: String!, retrievedAt: DateTime!, sourcePublishedAt: DateTime, publishedAt: DateTime!, transformRevision: String!, artifacts: [Artifact!]! }
+type ManifestPage { data: [Manifest!]!, nextCursor: String, requestId: ID! }
+type QualityCheck { name: String!, passed: Boolean!, detail: String }
+type Quality { datasetId: ID!, versionId: ID, runId: ID!, checkedAt: DateTime!, status: String!, checks: [QualityCheck!]! }
 type Query {
-  datasets(limit: Int = 100, cursor: String): DatasetPage!
+  agencies(limit: Int = 100, cursor: String): AgencyPage!
+  schema(id: ID!, version: ID): DatasetSchema!
+  versions(id: ID!, limit: Int = 100, cursor: String): ManifestPage!
+  manifest(id: ID!, version: ID!): Manifest!
+  freshness(id: ID!): Freshness!
+  quality(id: ID!, version: ID): Quality!
+  datasets(limit: Int = 100, cursor: String, agencyId: ID, enabled: Boolean): DatasetPage!
   dataset(id: ID!): Dataset
   records(id: ID!, version: ID, limit: Int = 100, cursor: String, filters: [Filter!], sort: String): RecordPage!
-  prices(version: ID, limit: Int = 100, cursor: String, filter: PriceFilter): PricePage!
+  prices(version: ID, limit: Int = 100, cursor: String, filter: PriceFilter, sort: String): PricePage!
 }
