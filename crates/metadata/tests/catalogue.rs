@@ -66,6 +66,23 @@ async fn catalogue_read_and_privilege_boundary() {
         error.as_database_error().unwrap().code().as_deref(),
         Some("42501")
     );
+    // The reviewed capability grants only the columns used by the query.
+    let error = sqlx::query("SELECT evidence_date FROM rakyatdata.dataset")
+        .fetch_all(&pool)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.as_database_error().unwrap().code().as_deref(),
+        Some("42501")
+    );
+    let error = sqlx::query("SELECT name FROM rakyatdata.agency")
+        .fetch_all(&pool)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.as_database_error().unwrap().code().as_deref(),
+        Some("42501")
+    );
     pool.close().await;
     assert_eq!(
         get_dataset(&reader, "synthetic_dataset").await,
