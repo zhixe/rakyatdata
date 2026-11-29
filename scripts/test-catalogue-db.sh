@@ -61,6 +61,17 @@ if [[ "$mode" == constraints ]]; then
     exit 0
 fi
 
+# Missing or unsafe capability roles must fail before granting access.
+if "${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/catalogue-reader.sql"; then
+    echo "Missing capability role unexpectedly accepted" >&2
+    exit 1
+fi
+"${psql[@]}" -c 'CREATE ROLE rakyatdata_catalogue_read LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'
+if "${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/catalogue-reader.sql"; then
+    echo "Unsafe login capability unexpectedly accepted" >&2
+    exit 1
+fi
+"${psql[@]}" -c 'DROP ROLE rakyatdata_catalogue_read'
 # Apply the reviewed provisioning SQL using disposable roles only.
 "${psql[@]}" -c 'CREATE ROLE rakyatdata_catalogue_read NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'
 "${psql[@]}" -c 'CREATE ROLE catalogue_reader LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT NOREPLICATION NOBYPASSRLS'
