@@ -34,10 +34,19 @@ fi
 "${psql[@]}" -c 'CREATE DATABASE rakyatdata_ci OWNER catalogue_owner'
 export PGDATABASE=rakyatdata_ci
 
+# Deliberately permissive defaults in this disposable database only.
+# Test the migration's explicit REVOKEs independently of Postgres defaults.
+"${psql[@]}" -c 'ALTER DEFAULT PRIVILEGES FOR ROLE catalogue_owner GRANT ALL ON SCHEMAS TO PUBLIC'
+"${psql[@]}" -c 'ALTER DEFAULT PRIVILEGES FOR ROLE catalogue_owner GRANT ALL ON TABLES TO PUBLIC'
+
 # DDL runs as the database owner, not the bootstrap superuser.
 "${psql[@]}" --single-transaction \
     -c 'SET ROLE catalogue_owner' \
     -f "$root/migrations/202611290001_catalogue.sql"
+
+# Restore default privileges before fixtures or future migrations.
+"${psql[@]}" -c 'ALTER DEFAULT PRIVILEGES FOR ROLE catalogue_owner REVOKE ALL ON SCHEMAS FROM PUBLIC'
+"${psql[@]}" -c 'ALTER DEFAULT PRIVILEGES FOR ROLE catalogue_owner REVOKE ALL ON TABLES FROM PUBLIC'
 "${psql[@]}" -f "$root/tests/database/catalogue.sql"
 remaining="$("${psql[@]}" -Atc 'SELECT count(*) FROM rakyatdata.dataset')"
 [[ "$remaining" == 0 ]] || { echo "Fixture rollback failed" >&2; exit 1; }
