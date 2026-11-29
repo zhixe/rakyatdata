@@ -1,9 +1,6 @@
 -- Only called within the disposable PostgreSQL harness.
 BEGIN;
-CREATE ROLE catalogue_reader LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
 SET LOCAL ROLE catalogue_owner;
-GRANT USAGE ON SCHEMA rakyatdata TO catalogue_reader;
-GRANT SELECT ON rakyatdata.dataset, rakyatdata.dataset_agency TO catalogue_reader;
 
 INSERT INTO rakyatdata.agency (agency_id, name)
 VALUES ('z_agency', 'Synthetic Z'), ('a_agency', 'Synthetic A');
