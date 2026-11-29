@@ -1,0 +1,46 @@
+{
+  "errors": [
+    {
+      "code": "INVALID_REQUEST",
+      "http": 400,
+      "websocket": null,
+      "type": "urn:rakyatdata:problem:invalid-request"
+    },
+    {
+      "code": "NOT_FOUND",
+      "http": 404,
+      "websocket": null,
+      "type": "urn:rakyatdata:problem:not-found"
+    },
+    {
+      "code": "SNAPSHOT_CONFLICT",
+      "http": 409,
+      "websocket": null,
+      "type": "urn:rakyatdata:problem:snapshot-conflict"
+    },
+    {
+      "code": "RESYNC_REQUIRED",
+      "http": 409,
+      "websocket": 4409,
+      "type": "urn:rakyatdata:problem:resync-required"
+    },
+    {
+      "code": "RATE_LIMITED",
+      "http": 429,
+      "websocket": 1013,
+      "type": "urn:rakyatdata:problem:rate-limited"
+    },
+    {
+      "code": "UNAVAILABLE",
+      "http": 503,
+      "websocket": 1013,
+      "type": "urn:rakyatdata:problem:unavailable"
+    },
+    {
+      "code": "RANGE_NOT_SATISFIABLE",
+      "http": 416,
+      "websocket": null,
+      "type": "urn:rakyatdata:problem:range-not-satisfiable"
+    }
+  ]
+}
