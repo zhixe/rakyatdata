@@ -745,3 +745,31 @@ fn reconciliation_reports_above_admission_limits_but_rejects_unknown_entries() {
     assert_eq!(fs::read(unknown).unwrap(), b"retain");
     assert!(store.open_verified(receipt).is_ok());
 }
+
+#[test]
+fn reconciliation_obeys_writer_lock_deadline_and_verifies_empty_blob() {
+    let fixture = Fixture::new();
+    let store = fixture.store(3);
+    let receipt = store.put(&b""[..]).unwrap();
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(fixture.0.join(".capacity-lock"))
+        .unwrap();
+    lock.lock().unwrap();
+    let deadline = Instant::now() + Duration::from_millis(30);
+    assert!(matches!(
+        store.reconcile_until(&[receipt], 0, deadline),
+        Err(StoreError::Deadline)
+    ));
+    drop(lock);
+
+    let report = store
+        .reconcile_until(&[receipt], 0, Instant::now() + Duration::from_secs(5))
+        .unwrap();
+    assert_eq!(report.missing_expected, 0);
+    assert_eq!(report.unlisted_blobs, 0);
+    assert_eq!(report.verified_blobs, 1);
+    assert_eq!(report.corrupt_blobs, 0);
+    assert_eq!(report.verification_bytes, 0);
+}
