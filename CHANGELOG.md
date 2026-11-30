@@ -40,3 +40,5 @@
 - Added Unix DEV local immutable artifact storage with streaming SHA-256, bounded writes, atomic no-clobber installation, existing-blob verification and six real filesystem test functions. No new registry dependencies; CI pending. Aggregate capacity, crash recovery and fenced publication remain separate gates.
 
 - Hardened local artifact opens with Unix no-follow flags and opened-handle verification; introduced two-hex-character hash shards with ordered directory synchronization and legacy flat-layout rejection. Reuses locked libc; nine filesystem tests pending CI.
+
+- Added explicit local artifact aggregate payload and inventory limits with serialized advisory writer locking, retained-stage accounting and fail-closed admission. Six new filesystem test functions pending CI; physical disk quotas and crash recovery remain separate gates.
