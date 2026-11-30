@@ -144,7 +144,10 @@ fn finalization_crash_boundaries() {
         let deadline = Instant::now() + Duration::from_secs(10);
         while !fixture.0.join("checkpoint").exists() {
             assert!(child.0.try_wait().unwrap().is_none(), "{boundary:?}");
-            assert!(Instant::now() < deadline, "checkpoint deadline: {boundary:?}");
+            assert!(
+                Instant::now() < deadline,
+                "checkpoint deadline: {boundary:?}"
+            );
             thread::sleep(Duration::from_millis(10));
         }
         let lock = OpenOptions::new()
@@ -158,8 +161,7 @@ fn finalization_crash_boundaries() {
         ));
         child.0.kill().unwrap();
         assert_eq!(child.0.wait().unwrap().signal(), Some(libc::SIGKILL));
-        lock.try_lock()
-            .expect("writer lock released after SIGKILL");
+        lock.try_lock().expect("writer lock released after SIGKILL");
         drop(lock);
 
         let reopened = LocalArtifactStore::new(&root, LIMITS).unwrap();
