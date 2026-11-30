@@ -11,7 +11,7 @@ use std::{
     thread,
 };
 
-use rakyatdata_artifacts::{LocalArtifactStore, StoreError};
+use rakyatdata_artifacts::{Artifact, LocalArtifactStore, StoreError};
 use rakyatdata_core::fingerprint::hex_digest;
 
 static NEXT_DIR: AtomicU64 = AtomicU64::new(0);
@@ -39,6 +39,22 @@ impl Fixture {
     fn count(&self) -> usize {
         fs::read_dir(&self.0).unwrap().count()
     }
+
+    fn blob_path(&self, artifact: Artifact) -> PathBuf {
+        let hash = hex_digest(&artifact.sha256);
+        self.0.join(&hash[..2]).join(hash)
+    }
+
+    fn assert_single_blob(&self, artifact: Artifact) {
+        let path = self.blob_path(artifact);
+        let shard = path.parent().unwrap();
+        assert_eq!(self.count(), 1);
+        assert_eq!(fs::read_dir(shard).unwrap().count(), 1);
+        assert_eq!(
+            fs::metadata(shard).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+    }
 }
 
 impl Drop for Fixture {
@@ -65,8 +81,8 @@ fn roundtrip_and_deduplication() {
         .read_to_end(&mut result)
         .unwrap();
     assert_eq!(result, b"abc");
-    assert_eq!(fixture.count(), 1);
-    let mode = fs::metadata(fixture.0.join(hex_digest(&receipt.sha256)))
+    fixture.assert_single_blob(receipt);
+    let mode = fs::metadata(fixture.blob_path(receipt))
         .unwrap()
         .permissions()
         .mode();
@@ -99,7 +115,7 @@ fn streaming_budget_and_reader_failure_leave_no_final_blob() {
     assert_eq!(fixture.count(), 0);
     let empty = fixture.store(0).put(&b""[..]).unwrap();
     assert_eq!(empty.size_bytes, 0);
-    assert_eq!(fixture.count(), 1);
+    fixture.assert_single_blob(empty);
 }
 
 #[test]
@@ -107,7 +123,7 @@ fn corrupted_existing_blob_is_never_overwritten() {
     let fixture = Fixture::new();
     let store = fixture.store(3);
     let receipt = store.put(&b"abc"[..]).unwrap();
-    let path = fixture.0.join(hex_digest(&receipt.sha256));
+    let path = fixture.blob_path(receipt);
     fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
     fs::write(&path, b"xyz").unwrap();
     assert!(matches!(
@@ -116,7 +132,7 @@ fn corrupted_existing_blob_is_never_overwritten() {
     ));
     assert!(matches!(store.put(&b"abc"[..]), Err(StoreError::Integrity)));
     assert_eq!(fs::read(path).unwrap(), b"xyz");
-    assert_eq!(fixture.count(), 1);
+    fixture.assert_single_blob(receipt);
 }
 
 #[test]
@@ -125,7 +141,7 @@ fn symlink_blob_is_rejected_without_touching_target() {
     let target = Fixture::new();
     let store = fixture.store(3);
     let receipt = store.put(&b"abc"[..]).unwrap();
-    let path = fixture.0.join(hex_digest(&receipt.sha256));
+    let path = fixture.blob_path(receipt);
     fs::remove_file(&path).unwrap();
     let target_path = target.0.join("target");
     fs::write(&target_path, b"abc").unwrap();
@@ -151,7 +167,78 @@ fn concurrent_writers_converge_without_overwrite() {
             assert_eq!(worker.join().unwrap(), store.put(&b"abc"[..]).unwrap());
         }
     });
-    assert_eq!(fixture.count(), 1);
+    fixture.assert_single_blob(store.put(&b"abc"[..]).unwrap());
+}
+
+#[test]
+fn shard_layout_and_reopen_preserve_identity() {
+    let fixture = Fixture::new();
+    let first = fixture.store(3);
+    let abc = first.put(&b"abc"[..]).unwrap();
+    let empty = first.put(&b""[..]).unwrap();
+    assert_eq!(
+        fixture.blob_path(abc),
+        fixture.0.join("ba").join(hex_digest(&abc.sha256))
+    );
+    assert_eq!(
+        fixture.blob_path(empty),
+        fixture.0.join("e3").join(hex_digest(&empty.sha256))
+    );
+    assert_eq!(fixture.count(), 2);
+    let reopened = fixture.store(3);
+    assert_eq!(reopened.put(&b"abc"[..]).unwrap(), abc);
+    assert_eq!(reopened.put(&b""[..]).unwrap(), empty);
+    assert_eq!(fixture.count(), 2);
+    for receipt in [abc, empty] {
+        assert!(reopened.open_verified(receipt).is_ok());
+        let path = fixture.blob_path(receipt);
+        assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+    }
+}
+
+#[test]
+fn symlink_and_nonprivate_shards_are_rejected() {
+    let fixture = Fixture::new();
+    let target = Fixture::new();
+    let store = fixture.store(3);
+    let receipt = store.put(&b"abc"[..]).unwrap();
+    let path = fixture.blob_path(receipt);
+    let shard = path.parent().unwrap();
+    fs::remove_file(&path).unwrap();
+    fs::remove_dir(shard).unwrap();
+    let target_path = target.0.join(hex_digest(&receipt.sha256));
+    fs::write(&target_path, b"abc").unwrap();
+    symlink(&target.0, shard).unwrap();
+    assert!(matches!(
+        store.open_verified(receipt),
+        Err(StoreError::Integrity)
+    ));
+    assert!(matches!(store.put(&b"abc"[..]), Err(StoreError::Integrity)));
+    assert_eq!(fs::read(target_path).unwrap(), b"abc");
+    assert_eq!(target.count(), 1);
+    fs::remove_file(shard).unwrap();
+    DirBuilder::new().mode(0o755).create(shard).unwrap();
+    fs::set_permissions(shard, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(matches!(store.put(&b"abc"[..]), Err(StoreError::Integrity)));
+    assert_eq!(fs::read_dir(shard).unwrap().count(), 0);
+}
+
+#[test]
+fn flat_layout_is_not_silently_migrated_or_reused() {
+    let fixture = Fixture::new();
+    let store = fixture.store(3);
+    let receipt = store.put(&b"abc"[..]).unwrap();
+    let path = fixture.blob_path(receipt);
+    let flat = fixture.0.join(hex_digest(&receipt.sha256));
+    fs::rename(&path, &flat).unwrap();
+    assert!(matches!(
+        store.open_verified(receipt),
+        Err(StoreError::Integrity)
+    ));
+    assert!(matches!(store.put(&b"abc"[..]), Err(StoreError::Integrity)));
+    assert_eq!(fs::read(flat).unwrap(), b"abc");
+    assert!(!path.exists());
+    assert_eq!(fixture.count(), 2);
 }
 
 #[test]
