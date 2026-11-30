@@ -27,6 +27,8 @@ mod deadline_tests;
 #[path = "../tests/support/mod.rs"]
 mod test_support;
 
+pub mod reconciliation;
+
 static NEXT_STAGE: AtomicU64 = AtomicU64::new(0);
 const BUFFER_BYTES: usize = 16 * 1024;
 const LOCK_NAME: &str = ".capacity-lock";
@@ -73,6 +75,8 @@ pub enum StoreError {
     Budget,
     /// A blob or shard violates the expected identity, layout or file type.
     Integrity,
+    /// Expected artifact identities are not strictly ordered and unique.
+    InvalidExpected,
     /// The cooperative operation deadline elapsed.
     Deadline,
     /// A filesystem or reader operation failed.
@@ -85,6 +89,7 @@ impl std::fmt::Display for StoreError {
             Self::InvalidRoot => "invalid private artifact directory",
             Self::Budget => "artifact storage budget exceeded",
             Self::Integrity => "artifact integrity mismatch",
+            Self::InvalidExpected => "invalid expected artifact inventory",
             Self::Deadline => "artifact operation deadline exceeded",
             Self::Io(_) => "artifact I/O failed",
         })
@@ -199,7 +204,7 @@ impl LocalArtifactStore {
         usage: &mut StoreUsage,
         path: &Path,
         enforce: bool,
-    ) -> Result<(), StoreError> {
+    ) -> Result<u64, StoreError> {
         let metadata = fs::symlink_metadata(path)?;
         if !metadata.is_file() || metadata.permissions().mode() & 0o077 != 0 {
             return Err(StoreError::Integrity);
@@ -211,13 +216,22 @@ impl LocalArtifactStore {
         if enforce && usage.payload_bytes > self.limits.max_store_bytes {
             return Err(StoreError::Budget);
         }
-        Ok(())
+        Ok(metadata.len())
     }
 
     // Caller holds the writer lock. Fail closed on unknown entries, malformed
     // shards, and arithmetic overflow. Admission may additionally stop at
     // configured limits; reporting scans the complete inventory.
     fn scan(&self, enforce: bool, deadline: Instant) -> Result<StoreUsage, StoreError> {
+        self.scan_with(enforce, deadline, |_| Ok(()))
+    }
+
+    fn scan_with(
+        &self,
+        enforce: bool,
+        deadline: Instant,
+        mut visit: impl FnMut(InventoryEntry<'_>) -> Result<(), StoreError>,
+    ) -> Result<StoreUsage, StoreError> {
         check_deadline(deadline)?;
         let mut usage = StoreUsage::default();
         for entry in fs::read_dir(&self.root)? {
@@ -230,7 +244,8 @@ impl LocalArtifactStore {
             }
             self.count_entry(&mut usage, enforce)?;
             if is_stage_name(name) {
-                self.count_payload(&mut usage, &entry.path(), enforce)?;
+                let size = self.count_payload(&mut usage, &entry.path(), enforce)?;
+                visit(InventoryEntry::Stage(size))?;
             } else if is_lower_hex(name, 2) {
                 let _directory = Self::open_shard(&entry.path())?;
                 for blob in fs::read_dir(entry.path())? {
@@ -242,7 +257,8 @@ impl LocalArtifactStore {
                     if !is_lower_hex(blob_name, 64) || !blob_name.starts_with(name) {
                         return Err(StoreError::Integrity);
                     }
-                    self.count_payload(&mut usage, &blob.path(), enforce)?;
+                    let size = self.count_payload(&mut usage, &blob.path(), enforce)?;
+                    visit(InventoryEntry::Blob(blob_name, size))?;
                 }
             } else {
                 return Err(StoreError::Integrity);
@@ -481,6 +497,12 @@ impl LocalArtifactStore {
         check_deadline(deadline)?;
         Ok(file)
     }
+}
+
+// The shared inventory walk validates names and metadata before visiting.
+enum InventoryEntry<'a> {
+    Stage(u64),
+    Blob(&'a str, u64),
 }
 
 fn is_lower_hex(value: &str, length: usize) -> bool {
