@@ -24,18 +24,51 @@ const LIMITS: DecodeLimits = DecodeLimits {
 };
 
 const NAMES: [&str; 14] = [
-    "id", "date_created", "title_en", "category_en", "subcategory_en", "title_bm",
-    "category_bm", "subcategory_bm", "source", "frequency", "geography", "demography",
-    "dataset_begin", "dataset_end",
+    "id",
+    "date_created",
+    "title_en",
+    "category_en",
+    "subcategory_en",
+    "title_bm",
+    "category_bm",
+    "subcategory_bm",
+    "source",
+    "frequency",
+    "geography",
+    "demography",
+    "dataset_begin",
+    "dataset_end",
 ];
 
 const A: [&str; 13] = [
-    "fixture_a", "Synthetic A", "Economy", "Prices", "Sintetik A", "Ekonomi", "Harga",
-    "Fixture publisher", "daily", "", "", "2020", "2026",
+    "fixture_a",
+    "Synthetic A",
+    "Economy",
+    "Prices",
+    "Sintetik A",
+    "Ekonomi",
+    "Harga",
+    "Fixture publisher",
+    "daily",
+    "",
+    "",
+    "2020",
+    "2026",
 ];
 const B: [&str; 13] = [
-    "fixture_b", "Synthetic B", "Health", "Blood", "Sintetik B", "Kesihatan", "Darah",
-    "Fixture publisher", "", "Malaysia", "", "0200", "2026",
+    "fixture_b",
+    "Synthetic B",
+    "Health",
+    "Blood",
+    "Sintetik B",
+    "Kesihatan",
+    "Darah",
+    "Fixture publisher",
+    "",
+    "Malaysia",
+    "",
+    "0200",
+    "2026",
 ];
 
 fn batch(dates: Vec<Option<i32>>, text: &[[&str; 13]]) -> RecordBatch {
@@ -60,8 +93,7 @@ fn parquet(batch: &RecordBatch, compression: Compression) -> Bytes {
     let properties = WriterProperties::builder()
         .set_compression(compression)
         .build();
-    let mut writer =
-        ArrowWriter::try_new(&mut bytes, batch.schema(), Some(properties)).unwrap();
+    let mut writer = ArrowWriter::try_new(&mut bytes, batch.schema(), Some(properties)).unwrap();
     // Distinct row groups exercise the cross-batch complete-candidate checks.
     for index in 0..batch.num_rows() {
         writer.write(&batch.slice(index, 1)).unwrap();
@@ -123,17 +155,16 @@ fn date32_boundaries_match_canonical_text() {
         let bytes = parquet(&batch(vec![Some(days)], &[A]), Compression::SNAPPY);
         assert_eq!(
             decode_catalogue(bytes, LIMITS),
-            Err(DecodeError::Validation(CatalogueValidationError::InvalidDate))
+            Err(DecodeError::Validation(
+                CatalogueValidationError::InvalidDate
+            ))
         );
     }
 }
 
 #[test]
 fn duplicate_ids_across_row_groups_and_nulls_fail() {
-    let duplicate = parquet(
-        &batch(vec![Some(0), Some(1)], &[A, A]),
-        Compression::SNAPPY,
-    );
+    let duplicate = parquet(&batch(vec![Some(0), Some(1)], &[A, A]), Compression::SNAPPY);
     assert_eq!(
         decode_catalogue(duplicate, LIMITS),
         Err(DecodeError::Validation(
@@ -183,19 +214,37 @@ fn malformed_empty_and_over_budget_inputs_fail_closed() {
     let bytes = parquet(&batch(vec![Some(0)], &[A]), Compression::SNAPPY);
     assert!(decode_catalogue(bytes.slice(..bytes.len() - 1), LIMITS).is_err());
     for limits in [
-        DecodeLimits { max_file_bytes: 0, ..LIMITS },
-        DecodeLimits { max_uncompressed_bytes: 0, ..LIMITS },
-        DecodeLimits { max_row_groups: 0, ..LIMITS },
         DecodeLimits {
-            partition: PartitionLimits { max_rows: 0, ..LIMITS.partition },
+            max_file_bytes: 0,
             ..LIMITS
         },
         DecodeLimits {
-            partition: PartitionLimits { max_encoded_bytes: 1, ..LIMITS.partition },
+            max_uncompressed_bytes: 0,
+            ..LIMITS
+        },
+        DecodeLimits {
+            max_row_groups: 0,
+            ..LIMITS
+        },
+        DecodeLimits {
+            partition: PartitionLimits {
+                max_rows: 0,
+                ..LIMITS.partition
+            },
+            ..LIMITS
+        },
+        DecodeLimits {
+            partition: PartitionLimits {
+                max_encoded_bytes: 1,
+                ..LIMITS.partition
+            },
             ..LIMITS
         },
     ] {
-        assert_eq!(decode_catalogue(bytes.clone(), limits), Err(DecodeError::Budget));
+        assert_eq!(
+            decode_catalogue(bytes.clone(), limits),
+            Err(DecodeError::Budget)
+        );
     }
     let empty = parquet(&batch(vec![], &[]), Compression::UNCOMPRESSED);
     assert_eq!(
