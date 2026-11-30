@@ -153,10 +153,7 @@ fn creation_date_requires_real_calendar_day() {
 fn source_identifiers_are_bounded_and_opaque() {
     let oversized = "a".repeat(129);
     for id in ["", " ", "a\n", oversized.as_str()] {
-        let row = CatalogueSourceRow {
-            id: Some(id),
-            ..A
-        };
+        let row = CatalogueSourceRow { id: Some(id), ..A };
         assert_eq!(
             profile_catalogue(&[row], LIMITS),
             Err(CatalogueValidationError::InvalidIdentifier)
