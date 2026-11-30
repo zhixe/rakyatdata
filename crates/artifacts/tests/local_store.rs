@@ -323,16 +323,12 @@ fn abandoned_stages_are_counted_and_never_deleted() {
 #[test]
 fn concurrent_independent_writers_cannot_oversubscribe() {
     let fixture = Fixture::new();
-    let stores: Vec<_> = (0..8)
-        .map(|_| fixture.bounded_store(3, 6, 128))
-        .collect();
+    let stores: Vec<_> = (0..8).map(|_| fixture.bounded_store(3, 6, 128)).collect();
     let accepted = thread::scope(|scope| {
         let workers: Vec<_> = stores
             .iter()
             .enumerate()
-            .map(|(index, store)| {
-                scope.spawn(move || store.put(&[b'a' + index as u8; 3][..]))
-            })
+            .map(|(index, store)| scope.spawn(move || store.put(&[b'a' + index as u8; 3][..])))
             .collect();
         workers
             .into_iter()
