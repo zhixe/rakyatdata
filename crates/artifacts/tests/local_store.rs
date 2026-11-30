@@ -575,32 +575,39 @@ fn contended_writer_lock_obeys_shared_deadline() {
 
 #[test]
 fn interrupted_reads_cannot_reset_the_deadline() {
-    struct InterruptedReader;
+    struct InterruptedReader(bool);
 
     impl Read for InterruptedReader {
         fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            self.0 = true;
             Err(io::ErrorKind::Interrupted.into())
         }
     }
 
     let fixture = Fixture::new();
     let store = fixture.store(3);
-    let deadline = Instant::now() + Duration::from_millis(30);
+    let mut reader = InterruptedReader(false);
+    let deadline = Instant::now() + Duration::from_millis(250);
     assert!(matches!(
-        store.put_until(InterruptedReader, deadline),
+        store.put_until(&mut reader, deadline),
         Err(StoreError::Deadline)
     ));
+    assert!(reader.0, "reader was never entered");
     assert_eq!(store.usage().unwrap(), StoreUsage::default());
     assert!(store.put(&b"abc"[..]).is_ok());
 }
 
 #[test]
 fn reader_returning_after_deadline_cannot_finalize() {
-    struct SlowReader(Instant);
+    struct SlowReader {
+        deadline: Instant,
+        entered: bool,
+    }
 
     impl Read for SlowReader {
         fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-            while Instant::now() < self.0 {
+            self.entered = true;
+            while Instant::now() < self.deadline {
                 thread::sleep(Duration::from_millis(1));
             }
             buffer[..3].copy_from_slice(b"abc");
@@ -610,11 +617,16 @@ fn reader_returning_after_deadline_cannot_finalize() {
 
     let fixture = Fixture::new();
     let store = fixture.store(3);
-    let deadline = Instant::now() + Duration::from_millis(30);
+    let deadline = Instant::now() + Duration::from_millis(250);
+    let mut reader = SlowReader {
+        deadline,
+        entered: false,
+    };
     assert!(matches!(
-        store.put_until(SlowReader(deadline), deadline),
+        store.put_until(&mut reader, deadline),
         Err(StoreError::Deadline)
     ));
+    assert!(reader.entered, "reader was never entered");
     assert_eq!(store.usage().unwrap(), StoreUsage::default());
     assert!(store.put(&b"abc"[..]).is_ok());
 }
