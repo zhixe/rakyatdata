@@ -22,6 +22,8 @@ use sha2::{Digest as _, Sha256};
 #[cfg(test)]
 mod crash_tests;
 #[cfg(test)]
+mod deadline_tests;
+#[cfg(test)]
 #[path = "../tests/support/mod.rs"]
 mod test_support;
 
