@@ -44,3 +44,5 @@
 - Added explicit local artifact aggregate payload and inventory limits with serialized advisory writer locking, retained-stage accounting and fail-closed admission. Six new filesystem test functions pending CI; physical disk quotas and crash recovery remain separate gates.
 
 - Report actual artifact inventory above admission limits while retaining strict write enforcement. Add a real subprocess interruption regression and over-budget reporting coverage; execution pending CI. No automatic abandoned-stage deletion.
+
+- Added test-build-only process interruption checkpoints at five artifact finalization boundaries, shared test fixtures, and ignored-helper regression coverage on both Rust toolchains. Actual execution pending CI; no production recovery deletion or power-loss guarantee.
