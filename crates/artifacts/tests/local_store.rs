@@ -529,7 +529,8 @@ fn interrupted_writer_retains_stage() {
     child.0.kill().unwrap();
     let status = child.0.wait().unwrap();
     assert_eq!(status.signal(), Some(libc::SIGKILL));
-    lock.try_lock().expect("dead child must release writer lock");
+    lock.try_lock()
+        .expect("dead child must release writer lock");
     drop(lock);
 
     // Reopen without recovery deletion. The partial candidate is not a blob.
