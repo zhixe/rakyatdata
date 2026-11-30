@@ -42,3 +42,5 @@
 - Hardened local artifact opens with Unix no-follow flags and opened-handle verification; introduced two-hex-character hash shards with ordered directory synchronization and legacy flat-layout rejection. Reuses locked libc; nine filesystem tests pending CI.
 
 - Added explicit local artifact aggregate payload and inventory limits with serialized advisory writer locking, retained-stage accounting and fail-closed admission. Six new filesystem test functions pending CI; physical disk quotas and crash recovery remain separate gates.
+
+- Report actual artifact inventory above admission limits while retaining strict write enforcement. Add a real subprocess interruption regression and over-budget reporting coverage; execution pending CI. No automatic abandoned-stage deletion.
