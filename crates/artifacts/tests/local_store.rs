@@ -22,8 +22,8 @@ impl Fixture {
     fn new() -> Self {
         loop {
             let id = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
-            let path = std::env::temp_dir()
-                .join(format!("rakyatdata-test-{}-{id}", std::process::id()));
+            let path =
+                std::env::temp_dir().join(format!("rakyatdata-test-{}-{id}", std::process::id()));
             match DirBuilder::new().mode(0o700).create(&path) {
                 Ok(()) => return Self(path),
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
@@ -114,10 +114,7 @@ fn corrupted_existing_blob_is_never_overwritten() {
         store.open_verified(receipt),
         Err(StoreError::Integrity)
     ));
-    assert!(matches!(
-        store.put(&b"abc"[..]),
-        Err(StoreError::Integrity)
-    ));
+    assert!(matches!(store.put(&b"abc"[..]), Err(StoreError::Integrity)));
     assert_eq!(fs::read(path).unwrap(), b"xyz");
     assert_eq!(fixture.count(), 1);
 }
@@ -137,10 +134,7 @@ fn symlink_blob_is_rejected_without_touching_target() {
         store.open_verified(receipt),
         Err(StoreError::Integrity)
     ));
-    assert!(matches!(
-        store.put(&b"abc"[..]),
-        Err(StoreError::Integrity)
-    ));
+    assert!(matches!(store.put(&b"abc"[..]), Err(StoreError::Integrity)));
     assert_eq!(fs::read(target_path).unwrap(), b"abc");
     assert!(fs::symlink_metadata(path).unwrap().is_symlink());
 }
