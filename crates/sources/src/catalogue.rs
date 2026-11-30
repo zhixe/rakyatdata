@@ -10,7 +10,9 @@ use arrow_schema::{DataType, Schema};
 use bytes::Bytes;
 use parquet::arrow::arrow_reader::{ArrowReaderOptions, ParquetRecordBatchReaderBuilder};
 use rakyatdata_core::{
-    catalogue_discovery::{CatalogueProfile, CatalogueSourceRow, CatalogueValidationError, profile_catalogue},
+    catalogue_discovery::{
+        CatalogueProfile, CatalogueSourceRow, CatalogueValidationError, profile_catalogue,
+    },
     fingerprint::PartitionLimits,
 };
 
@@ -165,9 +167,7 @@ fn decode_batch(
         .ok_or(DecodeError::Schema)?;
     let text_columns = (0..NAMES.len())
         .filter(|&index| index != 1)
-        .map(|index| {
-            TextColumn::new(batch.column(index).as_ref()).map(|array| (index, array))
-        })
+        .map(|index| TextColumn::new(batch.column(index).as_ref()).map(|array| (index, array)))
         .collect::<Result<Vec<_>, _>>()?;
 
     for index in 0..batch.num_rows() {
@@ -176,11 +176,15 @@ fn decode_batch(
         }
         let days = dates.value(index);
         if !(MIN_DAY..=MAX_DAY).contains(&days) {
-            return Err(DecodeError::Validation(CatalogueValidationError::InvalidDate));
+            return Err(DecodeError::Validation(
+                CatalogueValidationError::InvalidDate,
+            ));
         }
         let date = dates
             .value_as_date(index)
-            .ok_or(DecodeError::Validation(CatalogueValidationError::InvalidDate))?
+            .ok_or(DecodeError::Validation(
+                CatalogueValidationError::InvalidDate,
+            ))?
             .format("%Y-%m-%d")
             .to_string();
 
@@ -230,27 +234,39 @@ pub fn decode_catalogue(
         .map_err(|_| DecodeError::Parquet)?;
     check_schema(builder.schema().as_ref())?;
     let metadata = builder.metadata();
-    let expected_rows = usize::try_from(metadata.file_metadata().num_rows())
-        .map_err(|_| DecodeError::RowCount)?;
-    if expected_rows > limits.partition.max_rows || metadata.num_row_groups() > limits.max_row_groups
+    let expected_rows =
+        usize::try_from(metadata.file_metadata().num_rows()).map_err(|_| DecodeError::RowCount)?;
+    if expected_rows > limits.partition.max_rows
+        || metadata.num_row_groups() > limits.max_row_groups
     {
         return Err(DecodeError::Budget);
     }
     let mut declared_bytes = 0_u64;
     for group in metadata.row_groups() {
         let size = u64::try_from(group.total_byte_size()).map_err(|_| DecodeError::Parquet)?;
-        declared_bytes = declared_bytes.checked_add(size).ok_or(DecodeError::Budget)?;
+        declared_bytes = declared_bytes
+            .checked_add(size)
+            .ok_or(DecodeError::Budget)?;
         if declared_bytes > limits.max_uncompressed_bytes {
             return Err(DecodeError::Budget);
         }
     }
 
-    let reader = builder.with_batch_size(256).build().map_err(|_| DecodeError::Parquet)?;
+    let reader = builder
+        .with_batch_size(256)
+        .build()
+        .map_err(|_| DecodeError::Parquet)?;
     let mut rows = Vec::new();
     let mut remaining = limits.partition.max_encoded_bytes;
     for batch in reader {
         let batch = batch.map_err(|_| DecodeError::Parquet)?;
-        decode_batch(&batch, &mut rows, &mut remaining, limits.partition, expected_rows)?;
+        decode_batch(
+            &batch,
+            &mut rows,
+            &mut remaining,
+            limits.partition,
+            expected_rows,
+        )?;
     }
     if rows.len() != expected_rows {
         return Err(DecodeError::RowCount);
