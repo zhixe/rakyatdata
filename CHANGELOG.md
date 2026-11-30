@@ -38,3 +38,5 @@
 - Added synthetic DEV Arrow/Parquet catalogue decoder, Date32 normalization and physical roundtrip/rejection fixtures. New dependency lockfile and formatter output require actual CI generation; decoder execution pending. No live source activation or publication.
 
 - Added Unix DEV local immutable artifact storage with streaming SHA-256, bounded writes, atomic no-clobber installation, existing-blob verification and six real filesystem test functions. No new registry dependencies; CI pending. Aggregate capacity, crash recovery and fenced publication remain separate gates.
+
+- Hardened local artifact opens with Unix no-follow flags and opened-handle verification; introduced two-hex-character hash shards with ordered directory synchronization and legacy flat-layout rejection. Reuses locked libc; nine filesystem tests pending CI.
