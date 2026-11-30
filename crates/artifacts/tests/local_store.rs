@@ -543,6 +543,7 @@ fn interrupted_writer_retains_stage() {
         }
     );
     assert!(reopened.open_verified(old).is_ok());
+    assert!(!fixture.0.join("ba").exists());
     let receipt = reopened.put(&b"abc"[..]).unwrap();
     assert_eq!(reopened.usage().unwrap().payload_bytes, 9);
     assert!(reopened.open_verified(receipt).is_ok());
