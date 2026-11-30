@@ -259,8 +259,8 @@ impl LocalArtifactStore {
     ///
     /// # Errors
     ///
-    /// Fails on invalid inventory, counter overflow, or filesystem errors.
-    /// Uses a default cooperative deadline of 30 seconds.
+    /// Fails on invalid inventory, counter overflow, filesystem errors or
+    /// expiry of the default 30-second cooperative deadline.
     pub fn usage(&self) -> Result<StoreUsage, StoreError> {
         self.usage_until(Instant::now() + DEFAULT_TIMEOUT)
     }
@@ -364,11 +364,7 @@ impl LocalArtifactStore {
     /// Returns [StoreError::Deadline] on observed expiry, or the same
     /// integrity, budget and I/O failures as [Self::put]. A timeout after
     /// installation may leave an unreferenced finalized blob.
-    pub fn put_until(
-        &self,
-        mut input: impl Read,
-        deadline: Instant,
-    ) -> Result<Artifact, StoreError> {
+    pub fn put_until(&self, mut input: impl Read, deadline: Instant) -> Result<Artifact, StoreError> {
         let _lock = self.writer_lock(deadline)?;
         let usage = self.scan(true, deadline)?;
         let entries = usage
@@ -391,6 +387,7 @@ impl LocalArtifactStore {
         crash_tests::pause_at(crash_tests::Boundary::StageSynced);
         check_deadline(deadline)?;
         let (shard, path) = self.blob_location(&artifact.sha256)?;
+        check_deadline(deadline)?;
         let shard_directory = Self::ensure_shard(&shard)?;
         check_deadline(deadline)?;
         match fs::hard_link(&stage.path, path) {
@@ -451,13 +448,16 @@ impl LocalArtifactStore {
             return Err(StoreError::Budget);
         }
         let (shard, path) = self.blob_location(&expected.sha256)?;
+        check_deadline(deadline)?;
         let _shard_directory = Self::open_shard(&shard)?;
+        check_deadline(deadline)?;
         // Preliminary check avoids opening special files in the normal case.
         // O_NOFOLLOW closes the final-component symlink check/open window;
         // O_NONBLOCK avoids waiting on a substituted FIFO.
         if !fs::symlink_metadata(&path)?.is_file() {
             return Err(StoreError::Integrity);
         }
+        check_deadline(deadline)?;
         let mut file = OpenOptions::new()
             .read(true)
             .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
@@ -559,6 +559,7 @@ fn copy_hash(
     }
     let mut sha256 = [0; 32];
     sha256.copy_from_slice(&hasher.finalize());
+    check_deadline(deadline)?;
     Ok(Artifact {
         sha256,
         size_bytes: size,
