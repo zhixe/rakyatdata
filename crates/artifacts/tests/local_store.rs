@@ -5,10 +5,15 @@
 use std::{
     fs::{self, DirBuilder},
     io::{self, Read},
-    os::unix::fs::{DirBuilderExt, PermissionsExt, symlink},
+    os::unix::{
+        fs::{DirBuilderExt, PermissionsExt, symlink},
+        process::ExitStatusExt,
+    },
     path::PathBuf,
+    process::{Child, Command, Stdio},
     sync::atomic::{AtomicU64, Ordering},
     thread,
+    time::{Duration, Instant},
 };
 
 use rakyatdata_artifacts::{Artifact, LocalArtifactStore, StoreError, StoreLimits, StoreUsage};
@@ -352,7 +357,14 @@ fn entry_limit_reserves_space_before_staging() {
     assert!(matches!(store.put(&b""[..]), Err(StoreError::Budget)));
     assert!(store.open_verified(receipt).is_ok());
     let tighter = fixture.bounded_store(3, 1024, 1);
-    assert!(matches!(tighter.usage(), Err(StoreError::Budget)));
+    assert_eq!(
+        tighter.usage().unwrap(),
+        StoreUsage {
+            payload_bytes: 3,
+            entries: 2,
+        }
+    );
+    assert!(matches!(tighter.put(&b""[..]), Err(StoreError::Budget)));
 }
 
 #[test]
@@ -395,4 +407,145 @@ fn crash_alias_is_conservatively_charged_twice() {
     assert!(matches!(store.put(&b"x"[..]), Err(StoreError::Budget)));
     assert!(stage.exists());
     assert!(store.open_verified(receipt).is_ok());
+}
+
+#[test]
+fn over_budget_usage_reports_totals_without_admitting_writes() {
+    let fixture = Fixture::new();
+    let original = fixture.bounded_store(3, 6, 128);
+    let first = original.put(&b"abc"[..]).unwrap();
+    let second = original.put(&b"xyz"[..]).unwrap();
+
+    let tighter = fixture.bounded_store(3, 1, 1);
+    assert_eq!(
+        tighter.usage().unwrap(),
+        StoreUsage {
+            payload_bytes: 6,
+            entries: 4,
+        }
+    );
+    assert!(matches!(tighter.put(&b""[..]), Err(StoreError::Budget)));
+    assert!(tighter.open_verified(first).is_ok());
+    assert!(tighter.open_verified(second).is_ok());
+
+    // A byte-only limit breach must also stop admission without underflow.
+    let byte_only = fixture.bounded_store(3, 1, 128);
+    assert_eq!(byte_only.usage().unwrap().payload_bytes, 6);
+    assert!(matches!(byte_only.put(&b""[..]), Err(StoreError::Budget)));
+}
+
+// Ensure an assertion or deadline failure cannot leave the test child alive.
+struct TestChild(Child);
+
+impl Drop for TestChild {
+    fn drop(&mut self) {
+        if !matches!(self.0.try_wait(), Ok(Some(_))) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+}
+
+#[test]
+#[ignore = "subprocess helper invoked only by interrupted_writer_retains_stage"]
+fn interrupted_writer_child() {
+    struct PausedReader {
+        sent: bool,
+    }
+
+    impl Read for PausedReader {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            if !self.sent {
+                buffer[..3].copy_from_slice(b"abc");
+                self.sent = true;
+                return Ok(3);
+            }
+            // Parent holds stdin open without sending anything. The real
+            // adapter has written the first chunk before requesting another.
+            let mut signal = [0];
+            io::stdin().read_exact(&mut signal)?;
+            Err(io::Error::other("unexpected child release"))
+        }
+    }
+
+    let root = PathBuf::from(std::env::var_os("RAKYATDATA_CRASH_FIXTURE").unwrap());
+    let store = LocalArtifactStore::new(
+        &root,
+        StoreLimits {
+            max_artifact_bytes: 3,
+            max_store_bytes: 9,
+            max_entries: 128,
+        },
+    )
+    .unwrap();
+    let result = store.put(PausedReader { sent: false });
+    panic!("crash fixture must be killed before put returns: {result:?}");
+}
+
+#[test]
+fn interrupted_writer_retains_stage() {
+    let fixture = Fixture::new();
+    let store = fixture.bounded_store(3, 9, 128);
+    let old = store.put(&b"old"[..]).unwrap();
+    let mut child = TestChild(
+        Command::new(std::env::current_exe().unwrap())
+            .args(["--ignored", "--exact", "interrupted_writer_child"])
+            .env("RAKYATDATA_CRASH_FIXTURE", &fixture.0)
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+
+    // Wait for evidence of a real staged write, not an arbitrary sleep.
+    let prefix = format!(".stage-{}-", child.0.id());
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let stage = loop {
+        assert!(child.0.try_wait().unwrap().is_none(), "child exited early");
+        if let Some(path) = fs::read_dir(&fixture.0)
+            .unwrap()
+            .map(|entry| entry.unwrap())
+            .find(|entry| {
+                entry.file_name().to_string_lossy().starts_with(&prefix)
+                    && entry.metadata().unwrap().len() == 3
+            })
+            .map(|entry| entry.path())
+        {
+            break path;
+        }
+        assert!(Instant::now() < deadline, "staged write deadline exceeded");
+        thread::sleep(Duration::from_millis(10));
+    };
+
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(fixture.0.join(".capacity-lock"))
+        .unwrap();
+    assert!(matches!(
+        lock.try_lock(),
+        Err(std::fs::TryLockError::WouldBlock)
+    ));
+
+    child.0.kill().unwrap();
+    let status = child.0.wait().unwrap();
+    assert_eq!(status.signal(), Some(libc::SIGKILL));
+    lock.try_lock().expect("dead child must release writer lock");
+    drop(lock);
+
+    // Reopen without recovery deletion. The partial candidate is not a blob.
+    let reopened = fixture.bounded_store(3, 9, 128);
+    assert_eq!(fs::read(&stage).unwrap(), b"abc");
+    assert_eq!(
+        reopened.usage().unwrap(),
+        StoreUsage {
+            payload_bytes: 6,
+            entries: 3,
+        }
+    );
+    assert!(reopened.open_verified(old).is_ok());
+    let receipt = reopened.put(&b"abc"[..]).unwrap();
+    assert_eq!(reopened.usage().unwrap().payload_bytes, 9);
+    assert!(reopened.open_verified(receipt).is_ok());
+    assert_eq!(fs::read(stage).unwrap(), b"abc");
+    assert!(matches!(reopened.put(&b"x"[..]), Err(StoreError::Budget)));
 }
