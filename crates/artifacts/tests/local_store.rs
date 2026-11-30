@@ -11,7 +11,7 @@ use std::{
     thread,
 };
 
-use rakyatdata_artifacts::{Artifact, LocalArtifactStore, StoreError};
+use rakyatdata_artifacts::{Artifact, LocalArtifactStore, StoreError, StoreLimits, StoreUsage};
 use rakyatdata_core::fingerprint::hex_digest;
 
 static NEXT_DIR: AtomicU64 = AtomicU64::new(0);
@@ -33,11 +33,26 @@ impl Fixture {
     }
 
     fn store(&self, limit: u64) -> LocalArtifactStore {
-        LocalArtifactStore::new(&self.0, limit).unwrap()
+        self.bounded_store(limit, 1024, 128)
+    }
+
+    fn bounded_store(&self, artifact: u64, total: u64, entries: usize) -> LocalArtifactStore {
+        LocalArtifactStore::new(
+            &self.0,
+            StoreLimits {
+                max_artifact_bytes: artifact,
+                max_store_bytes: total,
+                max_entries: entries,
+            },
+        )
+        .unwrap()
     }
 
     fn count(&self) -> usize {
-        fs::read_dir(&self.0).unwrap().count()
+        fs::read_dir(&self.0)
+            .unwrap()
+            .filter(|entry| entry.as_ref().unwrap().file_name() != ".capacity-lock")
+            .count()
     }
 
     fn blob_path(&self, artifact: Artifact) -> PathBuf {
@@ -247,13 +262,141 @@ fn public_or_symlink_roots_are_rejected() {
     let other = Fixture::new();
     let link = other.0.join("link");
     symlink(&fixture.0, &link).unwrap();
+    let limits = StoreLimits {
+        max_artifact_bytes: 3,
+        max_store_bytes: 1024,
+        max_entries: 128,
+    };
     assert!(matches!(
-        LocalArtifactStore::new(&link, 3),
+        LocalArtifactStore::new(&link, limits),
         Err(StoreError::InvalidRoot)
     ));
     fs::set_permissions(&fixture.0, fs::Permissions::from_mode(0o755)).unwrap();
     assert!(matches!(
-        LocalArtifactStore::new(&fixture.0, 3),
+        LocalArtifactStore::new(&fixture.0, limits),
         Err(StoreError::InvalidRoot)
     ));
+}
+
+#[test]
+fn aggregate_limit_includes_retained_blobs_and_staging_headroom() {
+    let fixture = Fixture::new();
+    let store = fixture.bounded_store(4, 6, 128);
+    let first = store.put(&b"abc"[..]).unwrap();
+    assert_eq!(
+        store.usage().unwrap(),
+        StoreUsage {
+            payload_bytes: 3,
+            entries: 2,
+        }
+    );
+    assert_eq!(store.put(&b"abc"[..]).unwrap(), first);
+    let second = store.put(&b"xyz"[..]).unwrap();
+    assert_eq!(store.usage().unwrap().payload_bytes, 6);
+    assert!(matches!(store.put(&b"x"[..]), Err(StoreError::Budget)));
+    assert!(matches!(store.put(&b"abc"[..]), Err(StoreError::Budget)));
+    assert!(store.open_verified(first).is_ok());
+    assert!(store.open_verified(second).is_ok());
+    assert_eq!(store.usage().unwrap().payload_bytes, 6);
+}
+
+#[test]
+fn abandoned_stages_are_counted_and_never_deleted() {
+    let fixture = Fixture::new();
+    let stage = fixture.0.join(".stage-123-0");
+    fs::write(&stage, b"old").unwrap();
+    fs::set_permissions(&stage, fs::Permissions::from_mode(0o600)).unwrap();
+    let store = fixture.bounded_store(4, 5, 128);
+    assert_eq!(
+        store.usage().unwrap(),
+        StoreUsage {
+            payload_bytes: 3,
+            entries: 1,
+        }
+    );
+    assert!(matches!(store.put(&b"abc"[..]), Err(StoreError::Budget)));
+    assert!(store.put(&b"xy"[..]).is_ok());
+    assert_eq!(store.usage().unwrap().payload_bytes, 5);
+    assert_eq!(fs::read(stage).unwrap(), b"old");
+}
+
+#[test]
+fn concurrent_independent_writers_cannot_oversubscribe() {
+    let fixture = Fixture::new();
+    let stores: Vec<_> = (0..8)
+        .map(|_| fixture.bounded_store(3, 6, 128))
+        .collect();
+    let accepted = thread::scope(|scope| {
+        let workers: Vec<_> = stores
+            .iter()
+            .enumerate()
+            .map(|(index, store)| {
+                scope.spawn(move || store.put(&[b'a' + index as u8; 3][..]))
+            })
+            .collect();
+        workers
+            .into_iter()
+            .map(|worker| match worker.join().unwrap() {
+                Ok(_) => 1,
+                Err(StoreError::Budget) => 0,
+                Err(error) => panic!("unexpected write failure: {error}"),
+            })
+            .sum::<usize>()
+    });
+    assert_eq!(accepted, 2);
+    assert_eq!(stores[0].usage().unwrap().payload_bytes, 6);
+}
+
+#[test]
+fn entry_limit_reserves_space_before_staging() {
+    let fixture = Fixture::new();
+    let store = fixture.bounded_store(3, 1024, 4);
+    let receipt = store.put(&b"abc"[..]).unwrap();
+    assert_eq!(store.usage().unwrap().entries, 2);
+    assert!(matches!(store.put(&b""[..]), Err(StoreError::Budget)));
+    assert!(store.open_verified(receipt).is_ok());
+    let tighter = fixture.bounded_store(3, 1024, 1);
+    assert!(matches!(tighter.usage(), Err(StoreError::Budget)));
+}
+
+#[test]
+fn unknown_entries_and_symlink_lock_fail_closed() {
+    let fixture = Fixture::new();
+    let target = Fixture::new();
+    let unknown = fixture.0.join("unexpected");
+    fs::write(&unknown, b"retain").unwrap();
+    let store = fixture.store(3);
+    assert!(matches!(store.usage(), Err(StoreError::Integrity)));
+    assert!(matches!(store.put(&b"abc"[..]), Err(StoreError::Integrity)));
+    assert_eq!(fs::read(&unknown).unwrap(), b"retain");
+
+    // Separate fixture: never replace a live capacity lock.
+    let other = Fixture::new();
+    let target_path = target.0.join("target");
+    fs::write(&target_path, b"retain").unwrap();
+    symlink(&target_path, other.0.join(".capacity-lock")).unwrap();
+    assert!(matches!(
+        other.store(3).put(&b"abc"[..]),
+        Err(StoreError::Integrity)
+    ));
+    assert_eq!(fs::read(target_path).unwrap(), b"retain");
+}
+
+#[test]
+fn crash_alias_is_conservatively_charged_twice() {
+    let fixture = Fixture::new();
+    let store = fixture.bounded_store(3, 6, 128);
+    let receipt = store.put(&b"abc"[..]).unwrap();
+    let stage = fixture.0.join(".stage-123-9");
+    fs::hard_link(fixture.blob_path(receipt), &stage).unwrap();
+    assert_eq!(
+        store.usage().unwrap(),
+        StoreUsage {
+            payload_bytes: 6,
+            entries: 3,
+        }
+    );
+    assert!(matches!(store.put(&b"x"[..]), Err(StoreError::Budget)));
+    assert!(stage.exists());
+    assert!(store.open_verified(receipt).is_ok());
 }
