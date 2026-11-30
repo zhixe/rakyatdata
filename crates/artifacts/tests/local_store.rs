@@ -630,3 +630,118 @@ fn reader_returning_after_deadline_cannot_finalize() {
     assert_eq!(store.usage().unwrap(), StoreUsage::default());
     assert!(store.put(&b"abc"[..]).is_ok());
 }
+
+#[test]
+fn reconciliation_reports_missing_corrupt_unlisted_and_staged_data() {
+    let fixture = Fixture::new();
+    let store = fixture.store(3);
+    let listed = store.put(&b"abc"[..]).unwrap();
+    let corrupt = store.put(&b"bad"[..]).unwrap();
+    let unlisted = store.put(&b"xyz"[..]).unwrap();
+    let missing = Artifact {
+        sha256: [0; 32],
+        size_bytes: 1,
+    };
+    let path = fixture.blob_path(corrupt);
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    fs::write(&path, b"xxx").unwrap();
+    let stage = fixture.0.join(".stage-123-0");
+    fs::hard_link(fixture.blob_path(listed), &stage).unwrap();
+    let mut expected = [
+        Artifact {
+            size_bytes: 2,
+            ..listed
+        },
+        corrupt,
+        missing,
+    ];
+    expected.sort_by_key(|item| item.sha256);
+    let report = store
+        .reconcile_until(&expected, 9, Instant::now() + Duration::from_secs(5))
+        .unwrap();
+
+    assert_eq!(report.usage, store.usage().unwrap());
+    assert_eq!(report.usage.payload_bytes, 12);
+    assert_eq!(report.missing_expected, 1);
+    assert_eq!(report.unlisted_blobs, 1);
+    assert_eq!(report.verified_blobs, 2);
+    assert_eq!(report.corrupt_blobs, 1);
+    assert_eq!(report.size_mismatches, 1);
+    assert_eq!(report.stage_files, 1);
+    assert_eq!(report.stage_bytes, 3);
+    assert_eq!(report.verification_bytes, 9);
+    assert_eq!(fs::read(path).unwrap(), b"xxx");
+    assert_eq!(fs::read(stage).unwrap(), b"abc");
+    assert!(store.open_verified(unlisted).is_ok());
+}
+
+#[test]
+fn reconciliation_fails_without_partial_report_on_budget_or_deadline() {
+    let fixture = Fixture::new();
+    let store = fixture.store(3);
+    let receipt = store.put(&b"abc"[..]).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    assert!(matches!(
+        store.reconcile_until(&[receipt], 2, deadline),
+        Err(StoreError::Budget)
+    ));
+    assert!(matches!(
+        store.reconcile_until(&[receipt], 3, Instant::now()),
+        Err(StoreError::Deadline)
+    ));
+    let smaller = fixture.bounded_store(2, 1024, 128);
+    assert!(matches!(
+        smaller.reconcile_until(&[receipt], 3, deadline),
+        Err(StoreError::Budget)
+    ));
+    assert!(store.open_verified(receipt).is_ok());
+}
+
+#[test]
+fn reconciliation_rejects_duplicate_and_unsorted_expected_hashes() {
+    let fixture = Fixture::new();
+    let store = fixture.store(3);
+    let first = Artifact {
+        sha256: [1; 32],
+        size_bytes: 1,
+    };
+    let second = Artifact {
+        sha256: [2; 32],
+        size_bytes: 1,
+    };
+    for expected in [[first, first], [second, first]] {
+        assert!(matches!(
+            store.reconcile_until(&expected, 3, Instant::now() + Duration::from_secs(5)),
+            Err(StoreError::InvalidExpected)
+        ));
+    }
+    assert_eq!(fs::read_dir(&fixture.0).unwrap().count(), 0);
+    let report = store
+        .reconcile_until(&[first, second], 0, Instant::now() + Duration::from_secs(5))
+        .unwrap();
+    assert_eq!(report.missing_expected, 2);
+    assert_eq!(report.usage, StoreUsage::default());
+}
+
+#[test]
+fn reconciliation_reports_above_admission_limits_but_rejects_unknown_entries() {
+    let fixture = Fixture::new();
+    let store = fixture.store(3);
+    let receipt = store.put(&b"abc"[..]).unwrap();
+    let tighter = fixture.bounded_store(3, 1, 1);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let report = tighter.reconcile_until(&[], 3, deadline).unwrap();
+    assert_eq!(report.unlisted_blobs, 1);
+    assert_eq!(report.verified_blobs, 1);
+    assert_eq!(report.usage.payload_bytes, 3);
+    assert!(matches!(tighter.put(&b""[..]), Err(StoreError::Budget)));
+
+    let unknown = fixture.0.join("unexpected");
+    fs::write(&unknown, b"retain").unwrap();
+    assert!(matches!(
+        store.reconcile_until(&[receipt], 3, deadline),
+        Err(StoreError::Integrity)
+    ));
+    assert_eq!(fs::read(unknown).unwrap(), b"retain");
+    assert!(store.open_verified(receipt).is_ok());
+}
