@@ -61,6 +61,7 @@ jobs:
         run: |
           cargo +${{ matrix.toolchain }} test --locked --offline --workspace --all-features
           cargo +${{ matrix.toolchain }} test --locked --offline --workspace --all-targets --all-features
+          cargo +${{ matrix.toolchain }} test --locked --offline -p rakyatdata-artifacts --all-features -- --include-ignored
 
       - name: Rustdoc
         run: cargo +${{ matrix.toolchain }} doc --locked --offline --workspace --all-features --no-deps

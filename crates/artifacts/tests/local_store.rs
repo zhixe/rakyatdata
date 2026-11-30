@@ -10,8 +10,7 @@ use std::{
         process::ExitStatusExt,
     },
     path::PathBuf,
-    process::{Child, Command, Stdio},
-    sync::atomic::{AtomicU64, Ordering},
+    process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
@@ -19,24 +18,11 @@ use std::{
 use rakyatdata_artifacts::{Artifact, LocalArtifactStore, StoreError, StoreLimits, StoreUsage};
 use rakyatdata_core::fingerprint::hex_digest;
 
-static NEXT_DIR: AtomicU64 = AtomicU64::new(0);
+mod support;
 
-struct Fixture(PathBuf);
+use support::{Fixture, TestChild};
 
 impl Fixture {
-    fn new() -> Self {
-        loop {
-            let id = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
-            let path =
-                std::env::temp_dir().join(format!("rakyatdata-test-{}-{id}", std::process::id()));
-            match DirBuilder::new().mode(0o700).create(&path) {
-                Ok(()) => return Self(path),
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
-                Err(error) => panic!("create fixture: {error}"),
-            }
-        }
-    }
-
     fn store(&self, limit: u64) -> LocalArtifactStore {
         self.bounded_store(limit, 1024, 128)
     }
@@ -74,12 +60,6 @@ impl Fixture {
             fs::metadata(shard).unwrap().permissions().mode() & 0o777,
             0o700
         );
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).unwrap();
     }
 }
 
@@ -434,18 +414,6 @@ fn over_budget_usage_reports_totals_without_admitting_writes() {
     assert!(matches!(byte_only.put(&b""[..]), Err(StoreError::Budget)));
 }
 
-// Ensure an assertion or deadline failure cannot leave the test child alive.
-struct TestChild(Child);
-
-impl Drop for TestChild {
-    fn drop(&mut self) {
-        if !matches!(self.0.try_wait(), Ok(Some(_))) {
-            let _ = self.0.kill();
-            let _ = self.0.wait();
-        }
-    }
-}
-
 #[test]
 #[ignore = "subprocess helper invoked only by interrupted_writer_retains_stage"]
 fn interrupted_writer_child() {
@@ -468,7 +436,10 @@ fn interrupted_writer_child() {
         }
     }
 
-    let root = PathBuf::from(std::env::var_os("RAKYATDATA_CRASH_FIXTURE").unwrap());
+    let Some(root) = std::env::var_os("RAKYATDATA_CRASH_FIXTURE") else {
+        return;
+    };
+    let root = PathBuf::from(root);
     let store = LocalArtifactStore::new(
         &root,
         StoreLimits {

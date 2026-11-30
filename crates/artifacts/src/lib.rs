@@ -17,6 +17,12 @@ use std::{
 use rakyatdata_core::fingerprint::{Hash, hex_digest};
 use sha2::{Digest as _, Sha256};
 
+#[cfg(test)]
+mod crash_tests;
+#[cfg(test)]
+#[path = "../tests/support/mod.rs"]
+mod test_support;
+
 static NEXT_STAGE: AtomicU64 = AtomicU64::new(0);
 const BUFFER_BYTES: usize = 16 * 1024;
 const LOCK_NAME: &str = ".capacity-lock";
@@ -321,6 +327,8 @@ impl LocalArtifactStore {
         file.set_permissions(fs::Permissions::from_mode(0o400))?;
         file.sync_all()?;
         drop(file);
+        #[cfg(test)]
+        crash_tests::pause_at(crash_tests::Boundary::StageSynced);
         let (shard, path) = self.blob_location(&artifact.sha256)?;
         let shard_directory = Self::ensure_shard(&shard)?;
         match fs::hard_link(&stage.path, path) {
@@ -330,11 +338,19 @@ impl LocalArtifactStore {
             }
             Err(error) => return Err(error.into()),
         }
+        #[cfg(test)]
+        crash_tests::pause_at(crash_tests::Boundary::LinkInstalled);
         // Persist the blob entry first. Then remove the stage and persist
         // both the shard directory entry and stage removal in the root.
         shard_directory.sync_all()?;
+        #[cfg(test)]
+        crash_tests::pause_at(crash_tests::Boundary::ShardSynced);
         fs::remove_file(&stage.path)?;
+        #[cfg(test)]
+        crash_tests::pause_at(crash_tests::Boundary::StageRemoved);
         File::open(&self.root)?.sync_all()?;
+        #[cfg(test)]
+        crash_tests::pause_at(crash_tests::Boundary::RootSynced);
         Ok(artifact)
     }
 
