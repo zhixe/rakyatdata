@@ -210,6 +210,11 @@ fn copy_hash(
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             Err(error) => return Err(error.into()),
         };
+        // A custom Read implementation may violate its contract. Do not
+        // panic on an invalid count or expose unrelated buffer contents.
+        if count > buffer.len() {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid read count").into());
+        }
         size = size.checked_add(count as u64).ok_or(StoreError::Budget)?;
         if size > max_bytes {
             return Err(StoreError::Budget);
