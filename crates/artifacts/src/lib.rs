@@ -7,9 +7,9 @@
 #![cfg(unix)]
 
 use std::{
-    fs::{self, File, OpenOptions},
+    fs::{self, DirBuilder, File, OpenOptions},
     io::{self, Read, Seek, SeekFrom, Write},
-    os::unix::fs::{OpenOptionsExt, PermissionsExt},
+    os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
 };
@@ -36,7 +36,7 @@ pub enum StoreError {
     InvalidRoot,
     /// The input or existing blob exceeds the configured size budget.
     Budget,
-    /// The existing blob does not match the expected hash, size or file type.
+    /// A blob or shard violates the expected identity, layout or file type.
     Integrity,
     /// A filesystem or reader operation failed.
     Io(io::Error),
@@ -131,15 +131,47 @@ impl LocalArtifactStore {
         Err(io::Error::new(io::ErrorKind::AlreadyExists, "stage name limit").into())
     }
 
-    fn blob_path(&self, sha256: &Hash) -> PathBuf {
-        self.root.join(hex_digest(sha256))
+    // v1 layout: a two-character shard and the full lowercase SHA-256 name.
+    // Never silently mix the earlier flat DEV layout with this layout.
+    fn blob_location(&self, sha256: &Hash) -> Result<(PathBuf, PathBuf), StoreError> {
+        let name = hex_digest(sha256);
+        match fs::symlink_metadata(self.root.join(&name)) {
+            Ok(_) => return Err(StoreError::Integrity),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+        let shard = self.root.join(&name[..2]);
+        let path = shard.join(name);
+        Ok((shard, path))
+    }
+
+    fn open_shard(path: &Path) -> Result<File, StoreError> {
+        let directory = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_DIRECTORY)
+            .open(path)
+            .map_err(classify_open_error)?;
+        let metadata = directory.metadata()?;
+        if !metadata.is_dir() || metadata.permissions().mode() & 0o077 != 0 {
+            return Err(StoreError::Integrity);
+        }
+        Ok(directory)
+    }
+
+    fn ensure_shard(path: &Path) -> Result<File, StoreError> {
+        match DirBuilder::new().mode(0o700).create(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error.into()),
+        }
+        Self::open_shard(path)
     }
 
     /// Stream bytes into an immutable, hash-addressed blob.
     ///
     /// Write and sync a private stage, atomically hard-link it without
-    /// overwriting, verify any existing blob, then sync the directory. A
-    /// failed operation may leave an unreferenced finalized blob. Retrying
+    /// overwriting, verify any existing blob, then sync shard and root directories.
+    /// A failed operation may leave an unreferenced finalized blob. Retrying
     /// the same bytes is safe under the trusted-directory assumption.
     ///
     /// # Errors
@@ -152,16 +184,19 @@ impl LocalArtifactStore {
         file.set_permissions(fs::Permissions::from_mode(0o400))?;
         file.sync_all()?;
         drop(file);
-        match fs::hard_link(&stage.path, self.blob_path(&artifact.sha256)) {
+        let (shard, path) = self.blob_location(&artifact.sha256)?;
+        let shard_directory = Self::ensure_shard(&shard)?;
+        match fs::hard_link(&stage.path, path) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
                 self.open_verified(artifact)?.sync_all()?;
             }
             Err(error) => return Err(error.into()),
         }
+        // Persist the blob entry first. Then remove the stage and persist
+        // both the shard directory entry and stage removal in the root.
+        shard_directory.sync_all()?;
         fs::remove_file(&stage.path)?;
-        // The stage guard is deliberately retained until this point. Sync
-        // covers the final link and stage removal in the same directory.
         File::open(&self.root)?.sync_all()?;
         Ok(artifact)
     }
@@ -180,18 +215,37 @@ impl LocalArtifactStore {
         if expected.size_bytes > self.max_artifact_bytes {
             return Err(StoreError::Budget);
         }
-        let path = self.blob_path(&expected.sha256);
-        let metadata = fs::symlink_metadata(&path)?;
+        let (shard, path) = self.blob_location(&expected.sha256)?;
+        let _shard_directory = Self::open_shard(&shard)?;
+        // Preliminary check avoids opening special files in the normal case.
+        // O_NOFOLLOW closes the final-component symlink check/open window;
+        // O_NONBLOCK avoids waiting on a substituted FIFO.
+        if !fs::symlink_metadata(&path)?.is_file() {
+            return Err(StoreError::Integrity);
+        }
+        let mut file = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(path)
+            .map_err(classify_open_error)?;
+        let metadata = file.metadata()?;
         if !metadata.is_file() || metadata.len() != expected.size_bytes {
             return Err(StoreError::Integrity);
         }
-        let mut file = File::open(path)?;
         let actual = copy_hash(&mut file, &mut io::sink(), expected.size_bytes)?;
         if actual != expected {
             return Err(StoreError::Integrity);
         }
         file.seek(SeekFrom::Start(0))?;
         Ok(file)
+    }
+}
+
+// Preserve the integrity error for a symlink or a non-directory shard.
+fn classify_open_error(error: io::Error) -> StoreError {
+    match error.raw_os_error() {
+        Some(libc::ELOOP | libc::ENOTDIR) => StoreError::Integrity,
+        _ => StoreError::Io(error),
     }
 }
 
