@@ -43,7 +43,7 @@ pub struct StoreLimits {
     pub max_entries: usize,
 }
 
-/// Bounded inventory measured while holding the writer lock.
+/// Inventory measured while holding the writer lock.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct StoreUsage {
     /// Sum of regular-file lengths, counting each directory entry separately.
@@ -157,15 +157,20 @@ impl LocalArtifactStore {
         Ok(file)
     }
 
-    fn count_entry(&self, usage: &mut StoreUsage) -> Result<(), StoreError> {
+    fn count_entry(&self, usage: &mut StoreUsage, enforce: bool) -> Result<(), StoreError> {
         usage.entries = usage.entries.checked_add(1).ok_or(StoreError::Budget)?;
-        if usage.entries > self.limits.max_entries {
+        if enforce && usage.entries > self.limits.max_entries {
             return Err(StoreError::Budget);
         }
         Ok(())
     }
 
-    fn count_payload(&self, usage: &mut StoreUsage, path: &Path) -> Result<(), StoreError> {
+    fn count_payload(
+        &self,
+        usage: &mut StoreUsage,
+        path: &Path,
+        enforce: bool,
+    ) -> Result<(), StoreError> {
         let metadata = fs::symlink_metadata(path)?;
         if !metadata.is_file() || metadata.permissions().mode() & 0o077 != 0 {
             return Err(StoreError::Integrity);
@@ -174,15 +179,16 @@ impl LocalArtifactStore {
             .payload_bytes
             .checked_add(metadata.len())
             .ok_or(StoreError::Budget)?;
-        if usage.payload_bytes > self.limits.max_store_bytes {
+        if enforce && usage.payload_bytes > self.limits.max_store_bytes {
             return Err(StoreError::Budget);
         }
         Ok(())
     }
 
     // Caller holds the writer lock. Fail closed on unknown entries, malformed
-    // shards and oversized inventories. Never remove or repair existing files.
-    fn scan(&self) -> Result<StoreUsage, StoreError> {
+    // shards, and arithmetic overflow. Admission may additionally stop at
+    // configured limits; reporting scans the complete inventory.
+    fn scan(&self, enforce: bool) -> Result<StoreUsage, StoreError> {
         let mut usage = StoreUsage::default();
         for entry in fs::read_dir(&self.root)? {
             let entry = entry?;
@@ -191,20 +197,20 @@ impl LocalArtifactStore {
             if name == LOCK_NAME {
                 continue;
             }
-            self.count_entry(&mut usage)?;
+            self.count_entry(&mut usage, enforce)?;
             if is_stage_name(name) {
-                self.count_payload(&mut usage, &entry.path())?;
+                self.count_payload(&mut usage, &entry.path(), enforce)?;
             } else if is_lower_hex(name, 2) {
                 let _directory = Self::open_shard(&entry.path())?;
                 for blob in fs::read_dir(entry.path())? {
                     let blob = blob?;
-                    self.count_entry(&mut usage)?;
+                    self.count_entry(&mut usage, enforce)?;
                     let blob_name = blob.file_name();
                     let blob_name = blob_name.to_str().ok_or(StoreError::Integrity)?;
                     if !is_lower_hex(blob_name, 64) || !blob_name.starts_with(name) {
                         return Err(StoreError::Integrity);
                     }
-                    self.count_payload(&mut usage, &blob.path())?;
+                    self.count_payload(&mut usage, &blob.path(), enforce)?;
                 }
             } else {
                 return Err(StoreError::Integrity);
@@ -217,15 +223,16 @@ impl LocalArtifactStore {
     ///
     /// Stale stages and unreferenced finalized blobs are included. Hard-linked
     /// entries are charged separately, conservatively. This is not allocated
-    /// filesystem block usage or a hash verification of every blob.
+    /// filesystem block usage or a hash verification of every blob. Reports
+    /// actual usage even above admission limits; scan time grows with inventory.
     ///
     /// # Errors
     ///
-    /// Fails on unknown entries, exceeded limits, or filesystem errors.
+    /// Fails on invalid inventory, counter overflow, or filesystem errors.
     /// Blocks while another cooperating writer holds the lock.
     pub fn usage(&self) -> Result<StoreUsage, StoreError> {
         let _lock = self.writer_lock()?;
-        self.scan()
+        self.scan(false)
     }
 
     fn create_stage(&self) -> Result<(Stage, File), StoreError> {
@@ -299,7 +306,7 @@ impl LocalArtifactStore {
     /// The caller receives no artifact receipt until finalization succeeds.
     pub fn put(&self, mut input: impl Read) -> Result<Artifact, StoreError> {
         let _lock = self.writer_lock()?;
-        let usage = self.scan()?;
+        let usage = self.scan(true)?;
         let entries = usage
             .entries
             .checked_add(WRITE_ENTRY_HEADROOM)
