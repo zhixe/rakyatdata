@@ -34,3 +34,5 @@
 - Added isolated inherited-owner membership regression test for catalogue capability provisioning, including exact rejection and no residual read grants after rollback. Existing accepted provisioning SQL unchanged; CI pending.
 
 - Added synthetic DEV validation and deterministic logical fingerprinting of decoded catalogue rows, preserving all fourteen profiled fields, opaque source IDs and exact descriptive text. Reject empty candidates, duplicate IDs, nulls, invalid dates and exceeded budgets. No parser, source activation or publication yet; CI pending.
+
+- Added synthetic DEV Arrow/Parquet catalogue decoder, Date32 normalization and physical roundtrip/rejection fixtures. New dependency lockfile and formatter output require actual CI generation; decoder execution pending. No live source activation or publication.
