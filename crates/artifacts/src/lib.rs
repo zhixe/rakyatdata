@@ -149,9 +149,7 @@ impl LocalArtifactStore {
             .open(self.root.join(LOCK_NAME))
             .map_err(classify_open_error)?;
         let metadata = file.metadata()?;
-        if !metadata.is_file()
-            || metadata.len() != 0
-            || metadata.permissions().mode() & 0o077 != 0
+        if !metadata.is_file() || metadata.len() != 0 || metadata.permissions().mode() & 0o077 != 0
         {
             return Err(StoreError::Integrity);
         }
