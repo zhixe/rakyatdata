@@ -4,14 +4,21 @@
 
 use std::{
     cell::Cell,
+    fs::{self, DirBuilder, File, OpenOptions},
     io::{self, Read},
-    os::unix::{fs::DirBuilderExt, process::ExitStatusExt},
+    os::unix::{
+        fs::{DirBuilderExt, MetadataExt},
+        process::ExitStatusExt,
+    },
+    path::PathBuf,
     process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
 
-use super::*;
+use sha2::{Digest as _, Sha256};
+
+use super::{Artifact, LOCK_NAME, LocalArtifactStore, StoreError, StoreLimits, StoreUsage};
 use crate::test_support::{Fixture, TestChild};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -133,6 +140,7 @@ fn finalization_crash_boundaries() {
                 .spawn()
                 .unwrap(),
         );
+        let pid = child.0.id();
         let deadline = Instant::now() + Duration::from_secs(10);
         while !fixture.0.join("checkpoint").exists() {
             assert!(child.0.try_wait().unwrap().is_none(), "{boundary:?}");
@@ -150,21 +158,22 @@ fn finalization_crash_boundaries() {
         ));
         child.0.kill().unwrap();
         assert_eq!(child.0.wait().unwrap().signal(), Some(libc::SIGKILL));
-        lock.try_lock().expect("writer lock released after SIGKILL");
+        lock.try_lock()
+            .expect("writer lock released after SIGKILL");
         drop(lock);
 
         let reopened = LocalArtifactStore::new(&root, LIMITS).unwrap();
         let before = reopened.usage().unwrap();
         assert_eq!(before, boundary.expected_usage(), "{boundary:?}");
         assert!(reopened.open_verified(old).is_ok());
-        let prefix = format!(".stage-{}-", child.0.id());
+        let prefix = format!(".stage-{pid}-");
         let stages: Vec<_> = fs::read_dir(&root)
             .unwrap()
             .map(|entry| entry.unwrap())
             .filter(|entry| entry.file_name().to_string_lossy().starts_with(&prefix))
             .map(|entry| entry.path())
             .collect();
-        assert_eq!(stages.len(), usize::from(boundary.has_stage()));
+        assert_eq!(stages.len(), if boundary.has_stage() { 1 } else { 0 });
         for stage in &stages {
             assert_eq!(fs::read(stage).unwrap(), b"abc");
         }
@@ -174,7 +183,13 @@ fn finalization_crash_boundaries() {
                 Err(StoreError::Io(error)) if error.kind() == io::ErrorKind::NotFound
             ));
         } else {
-            assert!(reopened.open_verified(candidate).is_ok());
+            let blob = reopened.open_verified(candidate).unwrap();
+            let blob_metadata = blob.metadata().unwrap();
+            for stage in &stages {
+                let stage_metadata = fs::metadata(stage).unwrap();
+                assert_eq!(stage_metadata.dev(), blob_metadata.dev());
+                assert_eq!(stage_metadata.ino(), blob_metadata.ino());
+            }
         }
 
         assert_eq!(reopened.put(&b"abc"[..]).unwrap(), candidate);
