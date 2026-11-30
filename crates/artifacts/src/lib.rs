@@ -114,7 +114,9 @@ impl LocalArtifactStore {
     fn create_stage(&self) -> Result<(Stage, File), StoreError> {
         for _ in 0..128 {
             let id = NEXT_STAGE.fetch_add(1, Ordering::Relaxed);
-            let path = self.root.join(format!(".stage-{}-{id}", std::process::id()));
+            let path = self
+                .root
+                .join(format!(".stage-{}-{id}", std::process::id()));
             match OpenOptions::new()
                 .write(true)
                 .create_new(true)
