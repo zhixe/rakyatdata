@@ -22,7 +22,8 @@ impl Fixture {
     fn new() -> Self {
         loop {
             let id = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
-            let path = std::env::temp_dir().join(format!("rakyatdata-test-{}-{id}", std::process::id()));
+            let path = std::env::temp_dir()
+                .join(format!("rakyatdata-test-{}-{id}", std::process::id()));
             match DirBuilder::new().mode(0o700).create(&path) {
                 Ok(()) => return Self(path),
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
@@ -58,7 +59,11 @@ fn roundtrip_and_deduplication() {
     );
     assert_eq!(store.put(&b"abc"[..]).unwrap(), receipt);
     let mut result = Vec::new();
-    store.open_verified(receipt).unwrap().read_to_end(&mut result).unwrap();
+    store
+        .open_verified(receipt)
+        .unwrap()
+        .read_to_end(&mut result)
+        .unwrap();
     assert_eq!(result, b"abc");
     assert_eq!(fixture.count(), 1);
     let mode = fs::metadata(fixture.0.join(hex_digest(&receipt.sha256)))
@@ -78,10 +83,19 @@ fn streaming_budget_and_reader_failure_leave_no_final_blob() {
         }
     }
 
+    struct InvalidCount;
+
+    impl Read for InvalidCount {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            Ok(buffer.len() + 1)
+        }
+    }
+
     let fixture = Fixture::new();
     let store = fixture.store(3);
     assert!(matches!(store.put(&b"abcd"[..]), Err(StoreError::Budget)));
     assert!(matches!(store.put(FailingReader), Err(StoreError::Io(_))));
+    assert!(matches!(store.put(InvalidCount), Err(StoreError::Io(_))));
     assert_eq!(fixture.count(), 0);
     let empty = fixture.store(0).put(&b""[..]).unwrap();
     assert_eq!(empty.size_bytes, 0);
@@ -96,8 +110,14 @@ fn corrupted_existing_blob_is_never_overwritten() {
     let path = fixture.0.join(hex_digest(&receipt.sha256));
     fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
     fs::write(&path, b"xyz").unwrap();
-    assert!(matches!(store.open_verified(receipt), Err(StoreError::Integrity)));
-    assert!(matches!(store.put(&b"abc"[..]), Err(StoreError::Integrity)));
+    assert!(matches!(
+        store.open_verified(receipt),
+        Err(StoreError::Integrity)
+    ));
+    assert!(matches!(
+        store.put(&b"abc"[..]),
+        Err(StoreError::Integrity)
+    ));
     assert_eq!(fs::read(path).unwrap(), b"xyz");
     assert_eq!(fixture.count(), 1);
 }
@@ -113,8 +133,14 @@ fn symlink_blob_is_rejected_without_touching_target() {
     let target_path = target.0.join("target");
     fs::write(&target_path, b"abc").unwrap();
     symlink(&target_path, &path).unwrap();
-    assert!(matches!(store.open_verified(receipt), Err(StoreError::Integrity)));
-    assert!(matches!(store.put(&b"abc"[..]), Err(StoreError::Integrity)));
+    assert!(matches!(
+        store.open_verified(receipt),
+        Err(StoreError::Integrity)
+    ));
+    assert!(matches!(
+        store.put(&b"abc"[..]),
+        Err(StoreError::Integrity)
+    ));
     assert_eq!(fs::read(target_path).unwrap(), b"abc");
     assert!(fs::symlink_metadata(path).unwrap().is_symlink());
 }
@@ -140,7 +166,13 @@ fn public_or_symlink_roots_are_rejected() {
     let other = Fixture::new();
     let link = other.0.join("link");
     symlink(&fixture.0, &link).unwrap();
-    assert!(matches!(LocalArtifactStore::new(&link, 3), Err(StoreError::InvalidRoot)));
+    assert!(matches!(
+        LocalArtifactStore::new(&link, 3),
+        Err(StoreError::InvalidRoot)
+    ));
     fs::set_permissions(&fixture.0, fs::Permissions::from_mode(0o755)).unwrap();
-    assert!(matches!(LocalArtifactStore::new(&fixture.0, 3), Err(StoreError::InvalidRoot)));
+    assert!(matches!(
+        LocalArtifactStore::new(&fixture.0, 3),
+        Err(StoreError::InvalidRoot)
+    ));
 }
