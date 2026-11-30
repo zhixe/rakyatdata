@@ -46,3 +46,5 @@
 - Report actual artifact inventory above admission limits while retaining strict write enforcement. Add a real subprocess interruption regression and over-budget reporting coverage; execution pending CI. No automatic abandoned-stage deletion.
 
 - Added test-build-only process interruption checkpoints at five artifact finalization boundaries, shared test fixtures, and ignored-helper regression coverage on both Rust toolchains. Actual execution pending CI; no production recovery deletion or power-loss guarantee.
+
+- Added cooperative monotonic storage deadlines across lock contention, inventory scans, streaming and verified installation. Seven new regression tests pending CI. Hard blocking-I/O cancellation and read-only recovery reconciliation remain gated.

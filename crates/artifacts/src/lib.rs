@@ -12,6 +12,8 @@ use std::{
     os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
+    thread,
+    time::{Duration, Instant},
 };
 
 use rakyatdata_core::fingerprint::{Hash, hex_digest};
@@ -20,12 +22,16 @@ use sha2::{Digest as _, Sha256};
 #[cfg(test)]
 mod crash_tests;
 #[cfg(test)]
+mod deadline_tests;
+#[cfg(test)]
 #[path = "../tests/support/mod.rs"]
 mod test_support;
 
 static NEXT_STAGE: AtomicU64 = AtomicU64::new(0);
 const BUFFER_BYTES: usize = 16 * 1024;
 const LOCK_NAME: &str = ".capacity-lock";
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
+const LOCK_POLL: Duration = Duration::from_millis(10);
 // Stage, possible new shard, and finalized name may coexist during put.
 const WRITE_ENTRY_HEADROOM: usize = 3;
 
@@ -67,6 +73,8 @@ pub enum StoreError {
     Budget,
     /// A blob or shard violates the expected identity, layout or file type.
     Integrity,
+    /// The cooperative operation deadline elapsed.
+    Deadline,
     /// A filesystem or reader operation failed.
     Io(io::Error),
 }
@@ -77,6 +85,7 @@ impl std::fmt::Display for StoreError {
             Self::InvalidRoot => "invalid private artifact directory",
             Self::Budget => "artifact storage budget exceeded",
             Self::Integrity => "artifact integrity mismatch",
+            Self::Deadline => "artifact operation deadline exceeded",
             Self::Io(_) => "artifact I/O failed",
         })
     }
@@ -116,7 +125,8 @@ impl Drop for Stage {
 /// Concurrent cooperating writers may share it. No actor may rename the
 /// directory, replace its ancestors, or modify finalized blobs in place.
 /// All cooperating writers must use the same limits and locking protocol.
-/// The caller must enforce I/O deadlines and physical disk headroom separately.
+/// Deadlines are cooperative, not cancellation of blocking system calls.
+/// The caller must enforce hard I/O deadlines and physical disk headroom separately.
 pub struct LocalArtifactStore {
     root: PathBuf,
     limits: StoreLimits,
@@ -144,7 +154,8 @@ impl LocalArtifactStore {
     // Never unlink or replace this lock file, even when the store is empty.
     // A separate handle per operation lets flock serialize cooperating writers
     // across store instances and processes. Closing the handle releases it.
-    fn writer_lock(&self) -> Result<File, StoreError> {
+    fn writer_lock(&self, deadline: Instant) -> Result<File, StoreError> {
+        check_deadline(deadline)?;
         let file = OpenOptions::new()
             .read(true)
             .write(true)
@@ -159,8 +170,20 @@ impl LocalArtifactStore {
         {
             return Err(StoreError::Integrity);
         }
-        file.lock()?;
-        Ok(file)
+        loop {
+            check_deadline(deadline)?;
+            match file.try_lock() {
+                Ok(()) => {
+                    check_deadline(deadline)?;
+                    return Ok(file);
+                }
+                Err(fs::TryLockError::WouldBlock) => {
+                    let remaining = deadline.saturating_duration_since(Instant::now());
+                    thread::sleep(LOCK_POLL.min(remaining));
+                }
+                Err(fs::TryLockError::Error(error)) => return Err(error.into()),
+            }
+        }
     }
 
     fn count_entry(&self, usage: &mut StoreUsage, enforce: bool) -> Result<(), StoreError> {
@@ -194,9 +217,11 @@ impl LocalArtifactStore {
     // Caller holds the writer lock. Fail closed on unknown entries, malformed
     // shards, and arithmetic overflow. Admission may additionally stop at
     // configured limits; reporting scans the complete inventory.
-    fn scan(&self, enforce: bool) -> Result<StoreUsage, StoreError> {
+    fn scan(&self, enforce: bool, deadline: Instant) -> Result<StoreUsage, StoreError> {
+        check_deadline(deadline)?;
         let mut usage = StoreUsage::default();
         for entry in fs::read_dir(&self.root)? {
+            check_deadline(deadline)?;
             let entry = entry?;
             let name = entry.file_name();
             let name = name.to_str().ok_or(StoreError::Integrity)?;
@@ -209,6 +234,7 @@ impl LocalArtifactStore {
             } else if is_lower_hex(name, 2) {
                 let _directory = Self::open_shard(&entry.path())?;
                 for blob in fs::read_dir(entry.path())? {
+                    check_deadline(deadline)?;
                     let blob = blob?;
                     self.count_entry(&mut usage, enforce)?;
                     let blob_name = blob.file_name();
@@ -222,6 +248,7 @@ impl LocalArtifactStore {
                 return Err(StoreError::Integrity);
             }
         }
+        check_deadline(deadline)?;
         Ok(usage)
     }
 
@@ -234,15 +261,29 @@ impl LocalArtifactStore {
     ///
     /// # Errors
     ///
-    /// Fails on invalid inventory, counter overflow, or filesystem errors.
-    /// Blocks while another cooperating writer holds the lock.
+    /// Fails on invalid inventory, counter overflow, filesystem errors or
+    /// expiry of the default 30-second cooperative deadline.
     pub fn usage(&self) -> Result<StoreUsage, StoreError> {
-        let _lock = self.writer_lock()?;
-        self.scan(false)
+        self.usage_until(Instant::now() + DEFAULT_TIMEOUT)
     }
 
-    fn create_stage(&self) -> Result<(Stage, File), StoreError> {
+    /// Report complete usage under a caller-supplied monotonic deadline.
+    ///
+    /// The same deadline covers lock contention and inventory scanning.
+    /// No partial totals are returned. Individual filesystem calls may block.
+    ///
+    /// # Errors
+    ///
+    /// Returns [StoreError::Deadline] when the deadline is observed elapsed,
+    /// or the same inventory and I/O errors as [Self::usage].
+    pub fn usage_until(&self, deadline: Instant) -> Result<StoreUsage, StoreError> {
+        let _lock = self.writer_lock(deadline)?;
+        self.scan(false, deadline)
+    }
+
+    fn create_stage(&self, deadline: Instant) -> Result<(Stage, File), StoreError> {
         for _ in 0..128 {
+            check_deadline(deadline)?;
             let id = NEXT_STAGE.fetch_add(1, Ordering::Relaxed);
             let path = self
                 .root
@@ -307,12 +348,31 @@ impl LocalArtifactStore {
     /// # Errors
     ///
     /// Rejects oversized inputs, exhausted aggregate capacity, invalid inventory,
-    /// mismatching existing bytes and I/O errors. Blocks on the writer lock.
+    /// mismatching existing bytes and I/O errors. Uses a 30-second cooperative deadline.
     /// Deduplication requires temporary byte and entry headroom as well.
     /// The caller receives no artifact receipt until finalization succeeds.
-    pub fn put(&self, mut input: impl Read) -> Result<Artifact, StoreError> {
-        let _lock = self.writer_lock()?;
-        let usage = self.scan(true)?;
+    pub fn put(&self, input: impl Read) -> Result<Artifact, StoreError> {
+        self.put_until(input, Instant::now() + DEFAULT_TIMEOUT)
+    }
+
+    /// Store an artifact using one monotonic deadline across all phases.
+    ///
+    /// The deadline is checked between operations and after reads. A blocking
+    /// reader or filesystem syscall cannot be forcibly interrupted here.
+    /// Never pass unbounded network I/O to this synchronous adapter.
+    ///
+    /// # Errors
+    ///
+    /// Returns [StoreError::Deadline] on observed expiry, or the same
+    /// integrity, budget and I/O failures as [Self::put]. A timeout after
+    /// installation may leave an unreferenced finalized blob.
+    pub fn put_until(
+        &self,
+        mut input: impl Read,
+        deadline: Instant,
+    ) -> Result<Artifact, StoreError> {
+        let _lock = self.writer_lock(deadline)?;
+        let usage = self.scan(true, deadline)?;
         let entries = usage
             .entries
             .checked_add(WRITE_ENTRY_HEADROOM)
@@ -322,19 +382,24 @@ impl LocalArtifactStore {
         }
         let remaining = self.limits.max_store_bytes - usage.payload_bytes;
         let limit = self.limits.max_artifact_bytes.min(remaining);
-        let (stage, mut file) = self.create_stage()?;
-        let artifact = copy_hash(&mut input, &mut file, limit)?;
+        let (stage, mut file) = self.create_stage(deadline)?;
+        let artifact = copy_hash(&mut input, &mut file, limit, deadline)?;
+        check_deadline(deadline)?;
         file.set_permissions(fs::Permissions::from_mode(0o400))?;
+        check_deadline(deadline)?;
         file.sync_all()?;
         drop(file);
         #[cfg(test)]
         crash_tests::pause_at(crash_tests::Boundary::StageSynced);
+        check_deadline(deadline)?;
         let (shard, path) = self.blob_location(&artifact.sha256)?;
+        check_deadline(deadline)?;
         let shard_directory = Self::ensure_shard(&shard)?;
+        check_deadline(deadline)?;
         match fs::hard_link(&stage.path, path) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                self.open_verified(artifact)?.sync_all()?;
+                self.open_verified_until(artifact, deadline)?.sync_all()?;
             }
             Err(error) => return Err(error.into()),
         }
@@ -342,15 +407,19 @@ impl LocalArtifactStore {
         crash_tests::pause_at(crash_tests::Boundary::LinkInstalled);
         // Persist the blob entry first. Then remove the stage and persist
         // both the shard directory entry and stage removal in the root.
+        check_deadline(deadline)?;
         shard_directory.sync_all()?;
         #[cfg(test)]
         crash_tests::pause_at(crash_tests::Boundary::ShardSynced);
+        check_deadline(deadline)?;
         fs::remove_file(&stage.path)?;
         #[cfg(test)]
         crash_tests::pause_at(crash_tests::Boundary::StageRemoved);
+        check_deadline(deadline)?;
         File::open(&self.root)?.sync_all()?;
         #[cfg(test)]
         crash_tests::pause_at(crash_tests::Boundary::RootSynced);
+        check_deadline(deadline)?;
         Ok(artifact)
     }
 
@@ -364,18 +433,37 @@ impl LocalArtifactStore {
     ///
     /// Rejects nonregular entries, incorrect length/hash, budget violations
     /// and I/O failures. Symlinks are never accepted as blob entries.
+    /// Uses a default 30-second cooperative deadline.
     pub fn open_verified(&self, expected: Artifact) -> Result<File, StoreError> {
+        self.open_verified_until(expected, Instant::now() + DEFAULT_TIMEOUT)
+    }
+
+    /// Verify a finalized blob under a caller-supplied monotonic deadline.
+    ///
+    /// # Errors
+    ///
+    /// Returns [StoreError::Deadline] on observed expiry, or the same errors
+    /// as [Self::open_verified]. Does not bound subsequent reads by the caller.
+    pub fn open_verified_until(
+        &self,
+        expected: Artifact,
+        deadline: Instant,
+    ) -> Result<File, StoreError> {
+        check_deadline(deadline)?;
         if expected.size_bytes > self.limits.max_artifact_bytes {
             return Err(StoreError::Budget);
         }
         let (shard, path) = self.blob_location(&expected.sha256)?;
+        check_deadline(deadline)?;
         let _shard_directory = Self::open_shard(&shard)?;
+        check_deadline(deadline)?;
         // Preliminary check avoids opening special files in the normal case.
         // O_NOFOLLOW closes the final-component symlink check/open window;
         // O_NONBLOCK avoids waiting on a substituted FIFO.
         if !fs::symlink_metadata(&path)?.is_file() {
             return Err(StoreError::Integrity);
         }
+        check_deadline(deadline)?;
         let mut file = OpenOptions::new()
             .read(true)
             .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
@@ -385,11 +473,12 @@ impl LocalArtifactStore {
         if !metadata.is_file() || metadata.len() != expected.size_bytes {
             return Err(StoreError::Integrity);
         }
-        let actual = copy_hash(&mut file, &mut io::sink(), expected.size_bytes)?;
+        let actual = copy_hash(&mut file, &mut io::sink(), expected.size_bytes, deadline)?;
         if actual != expected {
             return Err(StoreError::Integrity);
         }
         file.seek(SeekFrom::Start(0))?;
+        check_deadline(deadline)?;
         Ok(file)
     }
 }
@@ -423,18 +512,29 @@ fn classify_open_error(error: io::Error) -> StoreError {
     }
 }
 
+fn check_deadline(deadline: Instant) -> Result<(), StoreError> {
+    if Instant::now() >= deadline {
+        return Err(StoreError::Deadline);
+    }
+    Ok(())
+}
+
 // Stream with a fixed-size buffer. Check the byte budget before writing any
 // chunk; at most one extra buffer is read to detect an oversized input.
 fn copy_hash(
     input: &mut impl Read,
     output: &mut impl Write,
     max_bytes: u64,
+    deadline: Instant,
 ) -> Result<Artifact, StoreError> {
     let mut buffer = [0_u8; BUFFER_BYTES];
     let mut hasher = Sha256::new();
     let mut size = 0_u64;
     loop {
-        let count = match input.read(&mut buffer) {
+        check_deadline(deadline)?;
+        let result = input.read(&mut buffer);
+        check_deadline(deadline)?;
+        let count = match result {
             Ok(0) => break,
             Ok(count) => count,
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
@@ -449,11 +549,23 @@ fn copy_hash(
         if size > max_bytes {
             return Err(StoreError::Budget);
         }
-        output.write_all(&buffer[..count])?;
+        let mut pending = &buffer[..count];
+        while !pending.is_empty() {
+            check_deadline(deadline)?;
+            match output.write(pending) {
+                Ok(0) => return Err(io::Error::from(io::ErrorKind::WriteZero).into()),
+                Ok(written) if written <= pending.len() => pending = &pending[written..],
+                Ok(_) => return Err(io::Error::from(io::ErrorKind::InvalidData).into()),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(error.into()),
+            }
+        }
+        check_deadline(deadline)?;
         hasher.update(&buffer[..count]);
     }
     let mut sha256 = [0; 32];
     sha256.copy_from_slice(&hasher.finalize());
+    check_deadline(deadline)?;
     Ok(Artifact {
         sha256,
         size_bytes: size,

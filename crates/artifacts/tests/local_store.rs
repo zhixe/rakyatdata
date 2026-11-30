@@ -522,3 +522,111 @@ fn interrupted_writer_retains_stage() {
     assert_eq!(fs::read(stage).unwrap(), b"abc");
     assert!(matches!(reopened.put(&b"x"[..]), Err(StoreError::Budget)));
 }
+
+#[test]
+fn expired_deadline_does_not_create_stage_or_return_receipt() {
+    let fixture = Fixture::new();
+    let store = fixture.store(3);
+    let old = store.put(&b"old"[..]).unwrap();
+    let expired = Instant::now();
+    assert!(matches!(
+        store.usage_until(expired),
+        Err(StoreError::Deadline)
+    ));
+    assert!(matches!(
+        store.put_until(&b"abc"[..], expired),
+        Err(StoreError::Deadline)
+    ));
+    assert!(matches!(
+        store.open_verified_until(old, expired),
+        Err(StoreError::Deadline)
+    ));
+    assert_eq!(store.usage().unwrap().payload_bytes, 3);
+    assert!(store.open_verified(old).is_ok());
+}
+
+#[test]
+fn contended_writer_lock_obeys_shared_deadline() {
+    let fixture = Fixture::new();
+    let store = fixture.store(3);
+    assert_eq!(store.usage().unwrap(), StoreUsage::default());
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(fixture.0.join(".capacity-lock"))
+        .unwrap();
+    lock.lock().unwrap();
+
+    for report in [false, true] {
+        let deadline = Instant::now() + Duration::from_millis(30);
+        let error = if report {
+            store.usage_until(deadline).unwrap_err()
+        } else {
+            store.put_until(&b"abc"[..], deadline).unwrap_err()
+        };
+        assert!(matches!(error, StoreError::Deadline));
+        assert!(Instant::now() >= deadline);
+    }
+    assert_eq!(fixture.count(), 0);
+    drop(lock);
+    let receipt = store.put(&b"abc"[..]).unwrap();
+    assert!(store.open_verified(receipt).is_ok());
+}
+
+#[test]
+fn interrupted_reads_cannot_reset_the_deadline() {
+    struct InterruptedReader(bool);
+
+    impl Read for InterruptedReader {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            self.0 = true;
+            Err(io::ErrorKind::Interrupted.into())
+        }
+    }
+
+    let fixture = Fixture::new();
+    let store = fixture.store(3);
+    let mut reader = InterruptedReader(false);
+    let deadline = Instant::now() + Duration::from_millis(250);
+    assert!(matches!(
+        store.put_until(&mut reader, deadline),
+        Err(StoreError::Deadline)
+    ));
+    assert!(reader.0, "reader was never entered");
+    assert_eq!(store.usage().unwrap(), StoreUsage::default());
+    assert!(store.put(&b"abc"[..]).is_ok());
+}
+
+#[test]
+fn reader_returning_after_deadline_cannot_finalize() {
+    struct SlowReader {
+        deadline: Instant,
+        entered: bool,
+    }
+
+    impl Read for SlowReader {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            self.entered = true;
+            while Instant::now() < self.deadline {
+                thread::sleep(Duration::from_millis(1));
+            }
+            buffer[..3].copy_from_slice(b"abc");
+            Ok(3)
+        }
+    }
+
+    let fixture = Fixture::new();
+    let store = fixture.store(3);
+    let deadline = Instant::now() + Duration::from_millis(250);
+    let mut reader = SlowReader {
+        deadline,
+        entered: false,
+    };
+    assert!(matches!(
+        store.put_until(&mut reader, deadline),
+        Err(StoreError::Deadline)
+    ));
+    assert!(reader.entered, "reader was never entered");
+    assert_eq!(store.usage().unwrap(), StoreUsage::default());
+    assert!(store.put(&b"abc"[..]).is_ok());
+}
