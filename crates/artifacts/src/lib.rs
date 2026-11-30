@@ -366,7 +366,11 @@ impl LocalArtifactStore {
     /// Returns [StoreError::Deadline] on observed expiry, or the same
     /// integrity, budget and I/O failures as [Self::put]. A timeout after
     /// installation may leave an unreferenced finalized blob.
-    pub fn put_until(&self, mut input: impl Read, deadline: Instant) -> Result<Artifact, StoreError> {
+    pub fn put_until(
+        &self,
+        mut input: impl Read,
+        deadline: Instant,
+    ) -> Result<Artifact, StoreError> {
         let _lock = self.writer_lock(deadline)?;
         let usage = self.scan(true, deadline)?;
         let entries = usage
