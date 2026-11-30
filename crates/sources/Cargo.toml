@@ -1,0 +1,19 @@
+[package]
+name = "rakyatdata-sources"
+description = "Source decoding adapters for RakyatData"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+rakyatdata-core = { path = "../core" }
+arrow-array = "=60.2.0"
+arrow-schema = "=60.2.0"
+bytes = "=1.12.2"
+parquet = { version = "=60.2.0", default-features = false, features = ["arrow", "snap"] }
+
+[lints]
+workspace = true
