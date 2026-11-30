@@ -5,7 +5,7 @@
 
 use std::fmt;
 
-use arrow_array::{Array, Date32Array, RecordBatch, StringArray};
+use arrow_array::{Array, Date32Array, RecordBatch, StringArray, StringViewArray};
 use arrow_schema::{DataType, Schema};
 use bytes::Bytes;
 use parquet::arrow::arrow_reader::{ArrowReaderOptions, ParquetRecordBatchReaderBuilder};
@@ -82,16 +82,48 @@ fn check_schema(schema: &Schema) -> Result<(), DecodeError> {
         return Err(DecodeError::Schema);
     }
     for (index, (field, name)) in schema.fields().iter().zip(NAMES).enumerate() {
-        let expected = if index == 1 {
-            DataType::Date32
+        let valid_type = if index == 1 {
+            field.data_type() == &DataType::Date32
         } else {
-            DataType::Utf8
+            matches!(field.data_type(), DataType::Utf8 | DataType::Utf8View)
         };
-        if field.name() != name || field.data_type() != &expected {
+        if field.name() != name || !valid_type {
             return Err(DecodeError::Schema);
         }
     }
     Ok(())
+}
+
+// Utf8 and Utf8View are alternate Arrow layouts for the same logical text.
+enum TextColumn<'a> {
+    Utf8(&'a StringArray),
+    View(&'a StringViewArray),
+}
+
+impl<'a> TextColumn<'a> {
+    fn new(array: &'a dyn Array) -> Result<Self, DecodeError> {
+        if let Some(text) = array.as_any().downcast_ref::<StringArray>() {
+            Ok(Self::Utf8(text))
+        } else if let Some(text) = array.as_any().downcast_ref::<StringViewArray>() {
+            Ok(Self::View(text))
+        } else {
+            Err(DecodeError::Schema)
+        }
+    }
+
+    fn is_null(&self, index: usize) -> bool {
+        match self {
+            Self::Utf8(array) => array.is_null(index),
+            Self::View(array) => array.is_null(index),
+        }
+    }
+
+    fn value(&self, index: usize) -> &str {
+        match self {
+            Self::Utf8(array) => array.value(index),
+            Self::View(array) => array.value(index),
+        }
+    }
 }
 
 type DecodedRow = [String; 14];
@@ -134,12 +166,7 @@ fn decode_batch(
     let text_columns = (0..NAMES.len())
         .filter(|&index| index != 1)
         .map(|index| {
-            batch
-                .column(index)
-                .as_any()
-                .downcast_ref::<StringArray>()
-                .map(|array| (index, array))
-                .ok_or(DecodeError::Schema)
+            TextColumn::new(batch.column(index).as_ref()).map(|array| (index, array))
         })
         .collect::<Result<Vec<_>, _>>()?;
 
@@ -171,8 +198,8 @@ fn decode_batch(
         *remaining -= size;
         let mut row = std::array::from_fn(|_| String::new());
         row[1] = date;
-        for &(column_index, column) in &text_columns {
-            row[column_index] = column.value(index).to_owned();
+        for (column_index, column) in &text_columns {
+            row[*column_index] = column.value(index).to_owned();
         }
         rows.push(row);
     }
