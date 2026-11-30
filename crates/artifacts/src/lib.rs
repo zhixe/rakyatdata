@@ -19,6 +19,9 @@ use sha2::{Digest as _, Sha256};
 
 static NEXT_STAGE: AtomicU64 = AtomicU64::new(0);
 const BUFFER_BYTES: usize = 16 * 1024;
+const LOCK_NAME: &str = ".capacity-lock";
+// Stage, possible new shard, and finalized name may coexist during put.
+const WRITE_ENTRY_HEADROOM: usize = 3;
 
 /// Exact identity of finalized bytes, independent of logical dataset identity.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -29,12 +32,32 @@ pub struct Artifact {
     pub size_bytes: u64,
 }
 
+/// Admission limits shared by all cooperating writers to one store root.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct StoreLimits {
+    /// Maximum bytes in one artifact.
+    pub max_artifact_bytes: u64,
+    /// Maximum retained logical payload bytes, including abandoned stages.
+    pub max_store_bytes: u64,
+    /// Maximum inventory entries excluding the dedicated capacity lock file.
+    pub max_entries: usize,
+}
+
+/// Bounded inventory measured while holding the writer lock.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct StoreUsage {
+    /// Sum of regular-file lengths, counting each directory entry separately.
+    pub payload_bytes: u64,
+    /// Number of shard, finalized blob and staging entries.
+    pub entries: usize,
+}
+
 /// Storage operation failure.
 #[derive(Debug)]
 pub enum StoreError {
     /// The configured root is not a private real directory.
     InvalidRoot,
-    /// The input or existing blob exceeds the configured size budget.
+    /// An artifact, aggregate byte limit or inventory entry limit was exceeded.
     Budget,
     /// A blob or shard violates the expected identity, layout or file type.
     Integrity,
@@ -46,7 +69,7 @@ impl std::fmt::Display for StoreError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             Self::InvalidRoot => "invalid private artifact directory",
-            Self::Budget => "artifact byte budget exceeded",
+            Self::Budget => "artifact storage budget exceeded",
             Self::Integrity => "artifact integrity mismatch",
             Self::Io(_) => "artifact I/O failed",
         })
@@ -86,10 +109,11 @@ impl Drop for Stage {
 ///
 /// Concurrent cooperating writers may share it. No actor may rename the
 /// directory, replace its ancestors, or modify finalized blobs in place.
-/// The caller must enforce aggregate capacity and I/O deadlines separately.
+/// All cooperating writers must use the same limits and locking protocol.
+/// The caller must enforce I/O deadlines and physical disk headroom separately.
 pub struct LocalArtifactStore {
     root: PathBuf,
-    max_artifact_bytes: u64,
+    limits: StoreLimits,
 }
 
 impl LocalArtifactStore {
@@ -100,15 +124,108 @@ impl LocalArtifactStore {
     /// Rejects symlink roots, non-directories, group/other permissions and
     /// filesystem errors. The caller is responsible for ownership and trusted
     /// ancestor paths; these checks alone do not establish exclusive control.
-    pub fn new(root: &Path, max_artifact_bytes: u64) -> Result<Self, StoreError> {
+    pub fn new(root: &Path, limits: StoreLimits) -> Result<Self, StoreError> {
         let metadata = fs::symlink_metadata(root)?;
         if !metadata.is_dir() || metadata.permissions().mode() & 0o077 != 0 {
             return Err(StoreError::InvalidRoot);
         }
         Ok(Self {
             root: root.canonicalize()?,
-            max_artifact_bytes,
+            limits,
         })
+    }
+
+    // Never unlink or replace this lock file, even when the store is empty.
+    // A separate handle per operation lets flock serialize cooperating writers
+    // across store instances and processes. Closing the handle releases it.
+    fn writer_lock(&self) -> Result<File, StoreError> {
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(self.root.join(LOCK_NAME))
+            .map_err(classify_open_error)?;
+        let metadata = file.metadata()?;
+        if !metadata.is_file() || metadata.len() != 0 || metadata.permissions().mode() & 0o077 != 0
+        {
+            return Err(StoreError::Integrity);
+        }
+        file.lock()?;
+        Ok(file)
+    }
+
+    fn count_entry(&self, usage: &mut StoreUsage) -> Result<(), StoreError> {
+        usage.entries = usage.entries.checked_add(1).ok_or(StoreError::Budget)?;
+        if usage.entries > self.limits.max_entries {
+            return Err(StoreError::Budget);
+        }
+        Ok(())
+    }
+
+    fn count_payload(&self, usage: &mut StoreUsage, path: &Path) -> Result<(), StoreError> {
+        let metadata = fs::symlink_metadata(path)?;
+        if !metadata.is_file() || metadata.permissions().mode() & 0o077 != 0 {
+            return Err(StoreError::Integrity);
+        }
+        usage.payload_bytes = usage
+            .payload_bytes
+            .checked_add(metadata.len())
+            .ok_or(StoreError::Budget)?;
+        if usage.payload_bytes > self.limits.max_store_bytes {
+            return Err(StoreError::Budget);
+        }
+        Ok(())
+    }
+
+    // Caller holds the writer lock. Fail closed on unknown entries, malformed
+    // shards and oversized inventories. Never remove or repair existing files.
+    fn scan(&self) -> Result<StoreUsage, StoreError> {
+        let mut usage = StoreUsage::default();
+        for entry in fs::read_dir(&self.root)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let name = name.to_str().ok_or(StoreError::Integrity)?;
+            if name == LOCK_NAME {
+                continue;
+            }
+            self.count_entry(&mut usage)?;
+            if is_stage_name(name) {
+                self.count_payload(&mut usage, &entry.path())?;
+            } else if is_lower_hex(name, 2) {
+                let _directory = Self::open_shard(&entry.path())?;
+                for blob in fs::read_dir(entry.path())? {
+                    let blob = blob?;
+                    self.count_entry(&mut usage)?;
+                    let blob_name = blob.file_name();
+                    let blob_name = blob_name.to_str().ok_or(StoreError::Integrity)?;
+                    if !is_lower_hex(blob_name, 64) || !blob_name.starts_with(name) {
+                        return Err(StoreError::Integrity);
+                    }
+                    self.count_payload(&mut usage, &blob.path())?;
+                }
+            } else {
+                return Err(StoreError::Integrity);
+            }
+        }
+        Ok(usage)
+    }
+
+    /// Measure retained payload and inventory entries under the writer lock.
+    ///
+    /// Stale stages and unreferenced finalized blobs are included. Hard-linked
+    /// entries are charged separately, conservatively. This is not allocated
+    /// filesystem block usage or a hash verification of every blob.
+    ///
+    /// # Errors
+    ///
+    /// Fails on unknown entries, exceeded limits, or filesystem errors.
+    /// Blocks while another cooperating writer holds the lock.
+    pub fn usage(&self) -> Result<StoreUsage, StoreError> {
+        let _lock = self.writer_lock()?;
+        self.scan()
     }
 
     fn create_stage(&self) -> Result<(Stage, File), StoreError> {
@@ -176,11 +293,24 @@ impl LocalArtifactStore {
     ///
     /// # Errors
     ///
-    /// Rejects oversized inputs, mismatching existing bytes, and I/O errors.
+    /// Rejects oversized inputs, exhausted aggregate capacity, invalid inventory,
+    /// mismatching existing bytes and I/O errors. Blocks on the writer lock.
+    /// Deduplication requires temporary byte and entry headroom as well.
     /// The caller receives no artifact receipt until finalization succeeds.
     pub fn put(&self, mut input: impl Read) -> Result<Artifact, StoreError> {
+        let _lock = self.writer_lock()?;
+        let usage = self.scan()?;
+        let entries = usage
+            .entries
+            .checked_add(WRITE_ENTRY_HEADROOM)
+            .ok_or(StoreError::Budget)?;
+        if entries > self.limits.max_entries {
+            return Err(StoreError::Budget);
+        }
+        let remaining = self.limits.max_store_bytes - usage.payload_bytes;
+        let limit = self.limits.max_artifact_bytes.min(remaining);
         let (stage, mut file) = self.create_stage()?;
-        let artifact = copy_hash(&mut input, &mut file, self.max_artifact_bytes)?;
+        let artifact = copy_hash(&mut input, &mut file, limit)?;
         file.set_permissions(fs::Permissions::from_mode(0o400))?;
         file.sync_all()?;
         drop(file);
@@ -212,7 +342,7 @@ impl LocalArtifactStore {
     /// Rejects nonregular entries, incorrect length/hash, budget violations
     /// and I/O failures. Symlinks are never accepted as blob entries.
     pub fn open_verified(&self, expected: Artifact) -> Result<File, StoreError> {
-        if expected.size_bytes > self.max_artifact_bytes {
+        if expected.size_bytes > self.limits.max_artifact_bytes {
             return Err(StoreError::Budget);
         }
         let (shard, path) = self.blob_location(&expected.sha256)?;
@@ -239,6 +369,27 @@ impl LocalArtifactStore {
         file.seek(SeekFrom::Start(0))?;
         Ok(file)
     }
+}
+
+fn is_lower_hex(value: &str, length: usize) -> bool {
+    value.len() == length
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+fn is_stage_name(value: &str) -> bool {
+    value
+        .strip_prefix(".stage-")
+        .and_then(|name| name.split_once('-'))
+        .is_some_and(|(pid, sequence)| {
+            !pid.is_empty()
+                && pid.bytes().all(|byte| byte.is_ascii_digit())
+                && pid.parse::<u32>().is_ok()
+                && !sequence.is_empty()
+                && sequence.bytes().all(|byte| byte.is_ascii_digit())
+                && sequence.parse::<u64>().is_ok()
+        })
 }
 
 // Preserve the integrity error for a symlink or a non-directory shard.
