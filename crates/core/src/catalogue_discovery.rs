@@ -121,14 +121,13 @@ fn valid_date(value: &str) -> bool {
     }
     let parse = |part: &[u8]| {
         part.iter().try_fold(0_u32, |n, &byte| {
-            byte.is_ascii_digit().then(|| n * 10 + u32::from(byte - b'0'))
+            byte.is_ascii_digit()
+                .then(|| n * 10 + u32::from(byte - b'0'))
         })
     };
-    let (Some(year), Some(month), Some(day)) = (
-        parse(&bytes[..4]),
-        parse(&bytes[5..7]),
-        parse(&bytes[8..]),
-    ) else {
+    let (Some(year), Some(month), Some(day)) =
+        (parse(&bytes[..4]), parse(&bytes[5..7]), parse(&bytes[8..]))
+    else {
         return false;
     };
     if year == 0 {
@@ -186,7 +185,9 @@ pub fn profile_catalogue(
         if !ids.insert(id) {
             return Err(CatalogueValidationError::DuplicateIdentifier);
         }
-        let date = row.date_created.ok_or(CatalogueValidationError::NullField)?;
+        let date = row
+            .date_created
+            .ok_or(CatalogueValidationError::NullField)?;
         if !valid_date(date) {
             return Err(CatalogueValidationError::InvalidDate);
         }
