@@ -529,7 +529,10 @@ fn expired_deadline_does_not_create_stage_or_return_receipt() {
     let store = fixture.store(3);
     let old = store.put(&b"old"[..]).unwrap();
     let expired = Instant::now();
-    assert!(matches!(store.usage_until(expired), Err(StoreError::Deadline)));
+    assert!(matches!(
+        store.usage_until(expired),
+        Err(StoreError::Deadline)
+    ));
     assert!(matches!(
         store.put_until(&b"abc"[..], expired),
         Err(StoreError::Deadline)
