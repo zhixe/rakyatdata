@@ -1,0 +1,16 @@
+[package]
+name = "rakyatdata-artifacts"
+description = "Immutable local artifact storage for RakyatData"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+rakyatdata-core = { path = "../core" }
+sha2 = { version = "=0.11.2", default-features = false }
+
+[lints]
+workspace = true

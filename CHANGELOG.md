@@ -36,3 +36,5 @@
 - Added synthetic DEV validation and deterministic logical fingerprinting of decoded catalogue rows, preserving all fourteen profiled fields, opaque source IDs and exact descriptive text. Reject empty candidates, duplicate IDs, nulls, invalid dates and exceeded budgets. No parser, source activation or publication yet; CI pending.
 
 - Added synthetic DEV Arrow/Parquet catalogue decoder, Date32 normalization and physical roundtrip/rejection fixtures. New dependency lockfile and formatter output require actual CI generation; decoder execution pending. No live source activation or publication.
+
+- Added Unix DEV local immutable artifact storage with streaming SHA-256, bounded writes, atomic no-clobber installation, existing-blob verification and six real filesystem test functions. No new registry dependencies; CI pending. Aggregate capacity, crash recovery and fenced publication remain separate gates.
