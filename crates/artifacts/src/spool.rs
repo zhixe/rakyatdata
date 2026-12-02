@@ -14,8 +14,8 @@ use std::{
 };
 
 use crate::{
-    Artifact, LOCK_NAME, LocalArtifactStore, StoreError, StoreLimits, StoreUsage,
-    check_deadline, classify_open_error, copy_hash, is_stage_name,
+    Artifact, LOCK_NAME, LocalArtifactStore, StoreError, StoreLimits, StoreUsage, check_deadline,
+    classify_open_error, copy_hash, is_stage_name,
     launcher::{LaunchError, WorkerLauncher},
 };
 
@@ -55,7 +55,8 @@ impl TransferSpool {
                 return Err(StoreError::Integrity);
             }
             self.store.count_entry(&mut usage, enforce)?;
-            self.store.count_payload(&mut usage, &entry.path(), enforce)?;
+            self.store
+                .count_payload(&mut usage, &entry.path(), enforce)?;
         }
         check_deadline(deadline)?;
         Ok(usage)
@@ -172,7 +173,8 @@ impl<'a> PreparedSpool<'a> {
         if root.starts_with(spool_root) || spool_root.starts_with(&root) {
             return Err(LaunchError::InvalidInput);
         }
-        let artifact = launcher.store_until(self.input, self.artifact, deadline, cleanup_deadline)?;
+        let artifact =
+            launcher.store_until(self.input, self.artifact, deadline, cleanup_deadline)?;
         Ok(CompletedSpool {
             spool: self.spool,
             path: self.path,
