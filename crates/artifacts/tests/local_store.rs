@@ -1339,3 +1339,168 @@ fn spool_launch_rejects_symlink_destination_root() {
     ));
     assert_eq!(fs::read_dir(&destination.0).unwrap().count(), 0);
 }
+
+fn spool_names(root: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<_> = fs::read_dir(root)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn spool_reconciliation_classifies_by_evidence_and_changes_nothing() {
+    use rakyatdata_artifacts::spool::SpoolEntryClass::{Incomplete, Malformed, Sealed, Unexpected};
+
+    let fixture = Fixture::new();
+    let spool = transfer_spool(&fixture.0, 64, 16);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    assert!(spool.reconcile_until(8, deadline).unwrap().complete);
+
+    drop(spool.prepare_until(&b"abc"[..], deadline).unwrap());
+    let sealed_name = spool_names(&fixture.0)
+        .into_iter()
+        .find(|name| name.starts_with(".stage-"))
+        .unwrap();
+    struct Failing;
+    impl Read for Failing {
+        fn read(&mut self, _buffer: &mut [u8]) -> io::Result<usize> {
+            Err(io::Error::other("simulated transfer failure"))
+        }
+    }
+    assert!(
+        spool
+            .prepare_until(io::repeat(1).take(2).chain(Failing), deadline)
+            .is_err()
+    );
+    let root = &fixture.0;
+    let incomplete_name = spool_names(root)
+        .into_iter()
+        .find(|name| name.starts_with(".stage-") && *name != sealed_name)
+        .unwrap();
+    symlink("/nonexistent", root.join(".stage-1-1")).unwrap();
+    fs::create_dir(root.join(".stage-1-2")).unwrap();
+    fs::write(root.join(".stage-1-3"), b"xyz").unwrap();
+    fs::set_permissions(root.join(".stage-1-3"), fs::Permissions::from_mode(0o644)).unwrap();
+    fs::write(root.join(".stage-1-4"), b"hl").unwrap();
+    fs::hard_link(root.join(".stage-1-4"), root.join(".stage-1-5")).unwrap();
+    // The workspace forbids unsafe code, so create the FIFO with mkfifo(1).
+    assert!(
+        Command::new("mkfifo")
+            .arg(root.join(".stage-1-6"))
+            .status()
+            .unwrap()
+            .success()
+    );
+    fs::write(root.join("foreign.txt"), b"keep").unwrap();
+    fs::create_dir(root.join("foreign-dir")).unwrap();
+
+    let before = spool_names(root);
+    let report = spool.reconcile_until(64, deadline).unwrap();
+    assert!(report.complete);
+    assert_eq!(spool_names(root), before);
+    let expected = [
+        (sealed_name.as_str(), Sealed, 3),
+        (incomplete_name.as_str(), Incomplete, 2),
+        (".stage-1-1", Malformed, 0),
+        (".stage-1-2", Malformed, 0),
+        (".stage-1-3", Malformed, 3),
+        (".stage-1-4", Malformed, 2),
+        (".stage-1-5", Malformed, 2),
+        (".stage-1-6", Malformed, 0),
+        ("foreign-dir", Unexpected, 0),
+        ("foreign.txt", Unexpected, 4),
+    ];
+    for (name, class, size) in expected {
+        let entry = report
+            .entries
+            .iter()
+            .find(|entry| entry.name == name)
+            .unwrap();
+        assert_eq!((entry.class, entry.size_bytes), (class, size), "{name}");
+    }
+
+    assert_eq!(report.count(Incomplete), 1);
+    assert_eq!(report.count(Malformed), 6);
+    assert_eq!(report.count(Unexpected), 2);
+    let sealed = report.entries.iter().find(|e| e.class == Sealed).unwrap();
+    assert_eq!(sealed.size_bytes, 3);
+    let incomplete = report
+        .entries
+        .iter()
+        .find(|e| e.class == Incomplete)
+        .unwrap();
+    assert_eq!(incomplete.size_bytes, 2);
+    assert!(report.entries.windows(2).all(|w| w[0].name < w[1].name));
+    assert_eq!(fs::read(root.join("foreign.txt")).unwrap(), b"keep");
+
+    // Distinct non-UTF-8 names stay distinct and are never stage names.
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+    for bytes in [
+        &b"bad-\xff"[..],
+        &b"bad-\xfe"[..],
+        "bad-\u{fffd}".as_bytes(),
+    ] {
+        fs::write(root.join(OsStr::from_bytes(bytes)), b"x").unwrap();
+    }
+    let report = spool.reconcile_until(64, deadline).unwrap();
+    let raw: Vec<_> = report
+        .entries
+        .iter()
+        .filter(|entry| entry.name.as_bytes().starts_with(b"bad-"))
+        .collect();
+    assert_eq!(raw.len(), 3);
+    assert!(raw.iter().all(|entry| entry.class == Unexpected));
+    assert!(raw.windows(2).all(|w| w[0].name < w[1].name));
+}
+
+#[test]
+fn spool_reconciliation_reports_incomplete_scan_at_visit_limit() {
+    let fixture = Fixture::new();
+    let spool = transfer_spool(&fixture.0, 64, 16);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    for _ in 0..3 {
+        drop(spool.prepare_until(&b"a"[..], deadline).unwrap());
+    }
+    let exact = spool.reconcile_until(3, deadline).unwrap();
+    assert!(exact.complete);
+    assert_eq!(exact.entries.len(), 3);
+    let limited = spool.reconcile_until(2, deadline).unwrap();
+    assert!(!limited.complete);
+    assert_eq!(limited.entries.len(), 2);
+    assert!(!spool.reconcile_until(0, deadline).unwrap().complete);
+}
+
+#[test]
+fn spool_reconciliation_honors_deadline_and_lock_contention() {
+    let fixture = Fixture::new();
+    let spool = transfer_spool(&fixture.0, 64, 16);
+    assert!(matches!(
+        spool.reconcile_until(8, Instant::now()),
+        Err(StoreError::Deadline)
+    ));
+    // The first successful call creates the private lock file.
+    assert!(
+        spool
+            .reconcile_until(8, Instant::now() + Duration::from_secs(5))
+            .unwrap()
+            .complete
+    );
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(fixture.0.join(".capacity-lock"))
+        .unwrap();
+    lock.lock().unwrap();
+    assert!(matches!(
+        spool.reconcile_until(8, Instant::now() + Duration::from_millis(100)),
+        Err(StoreError::Deadline)
+    ));
+    drop(lock);
+    assert!(
+        spool
+            .reconcile_until(8, Instant::now() + Duration::from_secs(5))
+            .is_ok()
+    );
+}
