@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Added an append-only synthetic DEV publication metadata migration with
+  dataset-scoped constraints, immutable-record triggers, rollback-only SQL
+  fixtures, and isolated database-script wiring. No publication transaction,
+  Rust/SQLx publication code, export tables, role grants, or source activation
+  exists. The `event_outbox` delete-blocking trigger must be revisited by the
+  migration that introduces outbox pruning; `event_counter.pruned_through`
+  exists for that work. These triggers are defense in depth, while runtime role
+  grants in a later slice are the authorization boundary. Cross-row coherence
+  (`ingestion_run.result_generation` matching its event generation and
+  `source_observation.source_id` matching its job source) is deliberately left
+  to the E2 publication transaction.
+
 - Added a pure, synthetic-only transport URL/redirect and resolved-address
   policy. It performs no network I/O, DNS, TLS, retry, rate limiting or
   streaming; a future client integration remains required.

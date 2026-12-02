@@ -48,12 +48,27 @@ export PGDATABASE=rakyatdata_ci
 "${psql[@]}" --single-transaction \
     -c 'SET ROLE catalogue_owner' \
     -f "$root/migrations/202611290001_catalogue.sql"
+"${psql[@]}" --single-transaction \
+    -c 'SET ROLE catalogue_owner' \
+    -f "$root/migrations/202612020001_publication.sql"
 
 # Restore default privileges before fixtures or future migrations.
 "${psql[@]}" -c 'ALTER DEFAULT PRIVILEGES FOR ROLE catalogue_owner REVOKE ALL ON SCHEMAS FROM PUBLIC'
 "${psql[@]}" -c 'ALTER DEFAULT PRIVILEGES FOR ROLE catalogue_owner REVOKE ALL ON TABLES FROM PUBLIC'
 "${psql[@]}" -f "$root/tests/database/catalogue.sql"
-remaining="$("${psql[@]}" -Atc 'SELECT count(*) FROM rakyatdata.dataset')"
+"${psql[@]}" -f "$root/tests/database/publication.sql"
+remaining="$("${psql[@]}" -Atc "SELECT
+    (SELECT count(*) FROM rakyatdata.dataset) +
+    (SELECT count(*) FROM rakyatdata.schema_version) +
+    (SELECT count(*) FROM rakyatdata.ingestion_job) +
+    (SELECT count(*) FROM rakyatdata.ingestion_run) +
+    (SELECT count(*) FROM rakyatdata.source_observation) +
+    (SELECT count(*) FROM rakyatdata.artifact_blob) +
+    (SELECT count(*) FROM rakyatdata.dataset_version) +
+    (SELECT count(*) FROM rakyatdata.version_artifact) +
+    (SELECT count(*) FROM rakyatdata.quality_report) +
+    (SELECT count(*) FROM rakyatdata.current_version) +
+    (SELECT count(*) FROM rakyatdata.event_outbox)")"
 [[ "$remaining" == 0 ]] || { echo "Fixture rollback failed" >&2; exit 1; }
 echo "Catalogue migration, constraints, privileges and fixture rollback passed."
 
