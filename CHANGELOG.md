@@ -50,3 +50,5 @@
 - Added cooperative monotonic storage deadlines across lock contention, inventory scans, streaming and verified installation. Seven new regression tests pending CI. Hard blocking-I/O cancellation and read-only recovery reconciliation remain gated.
 
 - Added read-only local artifact reconciliation with expected-hash membership, verified content, staging accounting and bounded verification. Five new regression tests pending CI. No automatic recovery deletion; transport timeouts and database reconciliation remain gated.
+
+- Added direct-child process supervision with monotonic execution and cleanup deadlines, explicit unreaped-worker outcome and synthetic blocked-writer regression. No production worker or receipt transport; Rust execution and review pending CI.
