@@ -56,3 +56,5 @@
 - Added a private DEV storage-worker executable and fixed-length versioned receipt comparison against expected identity. Three new regression tests pending CI. Process-group termination, bounded receipt collection and supervised launcher remain gated.
 
 - Added a trusted childless worker launcher with parent deadlines, relative worker budget, distinct redacted exit codes and bounded exact receipt validation. Four new regression tests pending CI. No source activation or publication integration.
+
+- Added a dedicated bounded transfer spool with retained partial-file accounting, streamed content identity, supervised worker handoff, and explicit successful-transfer cleanup. Seven new regression tests pending CI. No automatic orphan deletion or live ingestion.
