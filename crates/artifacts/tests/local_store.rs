@@ -1359,6 +1359,10 @@ fn spool_reconciliation_classifies_by_evidence_and_changes_nothing() {
     assert!(spool.reconcile_until(8, deadline).unwrap().complete);
 
     drop(spool.prepare_until(&b"abc"[..], deadline).unwrap());
+    let sealed_name = spool_names(&fixture.0)
+        .into_iter()
+        .find(|name| name.starts_with(".stage-"))
+        .unwrap();
     struct Failing;
     impl Read for Failing {
         fn read(&mut self, _buffer: &mut [u8]) -> io::Result<usize> {
@@ -1371,6 +1375,10 @@ fn spool_reconciliation_classifies_by_evidence_and_changes_nothing() {
             .is_err()
     );
     let root = &fixture.0;
+    let incomplete_name = spool_names(root)
+        .into_iter()
+        .find(|name| name.starts_with(".stage-") && *name != sealed_name)
+        .unwrap();
     symlink("/nonexistent", root.join(".stage-1-1")).unwrap();
     fs::create_dir(root.join(".stage-1-2")).unwrap();
     fs::write(root.join(".stage-1-3"), b"xyz").unwrap();
@@ -1393,6 +1401,8 @@ fn spool_reconciliation_classifies_by_evidence_and_changes_nothing() {
     assert!(report.complete);
     assert_eq!(spool_names(root), before);
     let expected = [
+        (sealed_name.as_str(), Sealed, 3),
+        (incomplete_name.as_str(), Incomplete, 2),
         (".stage-1-1", Malformed, 0),
         (".stage-1-2", Malformed, 0),
         (".stage-1-3", Malformed, 3),
