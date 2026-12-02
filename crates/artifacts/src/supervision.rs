@@ -200,10 +200,7 @@ mod tests {
             .write(true)
             .open(fixture.0.join(LOCK_NAME))
             .unwrap();
-        assert!(matches!(
-            lock.try_lock(),
-            Err(fs::TryLockError::WouldBlock)
-        ));
+        assert!(matches!(lock.try_lock(), Err(fs::TryLockError::WouldBlock)));
         // Keep stdin open so the worker remains blocked in the next read.
         let deadline = Instant::now() + Duration::from_millis(30);
         let result = supervise_until(&mut child.0, deadline, deadline + Duration::from_secs(5));
@@ -211,7 +208,8 @@ mod tests {
             matches!(result, SupervisionOutcome::Deadline(status) if status.signal() == Some(libc::SIGKILL))
         );
         assert!(child.0.try_wait().unwrap().is_some());
-        lock.try_lock().expect("writer lock released after termination");
+        lock.try_lock()
+            .expect("writer lock released after termination");
         drop(lock);
 
         assert_eq!(fs::read(&stage).unwrap(), b"abc");
