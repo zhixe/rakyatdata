@@ -1138,7 +1138,12 @@ fn spool_worker_handoff_and_explicit_release_preserve_artifact() {
         worker_expected()
     );
     assert_eq!(spool.usage_until(deadline).unwrap(), StoreUsage::default());
-    assert!(destination.store(3).open_verified(worker_expected()).is_ok());
+    assert!(
+        destination
+            .store(3)
+            .open_verified(worker_expected())
+            .is_ok()
+    );
 }
 
 #[test]
@@ -1219,7 +1224,17 @@ fn spool_cleanup_rejects_replaced_file() {
         completed.release_until(deadline),
         Err(StoreError::Integrity)
     ));
-    assert!(fs::symlink_metadata(&path).unwrap().file_type().is_symlink());
+    assert!(
+        fs::symlink_metadata(&path)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
     assert_eq!(fs::read(moved).unwrap(), b"abc");
-    assert!(destination.store(3).open_verified(worker_expected()).is_ok());
+    assert!(
+        destination
+            .store(3)
+            .open_verified(worker_expected())
+            .is_ok()
+    );
 }
