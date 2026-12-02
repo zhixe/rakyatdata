@@ -120,9 +120,14 @@ impl WorkerLauncher<'_> {
     /// is passed to the worker; startup delay means its local deadline is
     /// advisory relative to the authoritative parent deadline.
     ///
-    /// The trusted worker never spawns subprocesses, emits at most 48 bytes,
-    /// and inherits no output writer beyond its own stdout. Only after
-    /// confirmed timely successful exit is stdout read, at most 49 bytes.
+    /// The trusted worker never spawns subprocesses or transfers its stdout
+    /// writer to another process, and emits at most 48 bytes. Receipt output
+    /// fits the pipe buffer, so the worker can exit before the parent reads.
+    /// Only after confirmed timely successful exit is stdout read, at most
+    /// 49 bytes. This read has no independent I/O deadline: it relies on the
+    /// childless-worker invariant and all pipe writers being closed at exit.
+    /// The byte cap is not a time bound. If the invariant changes, bounded
+    /// deadline-aware output collection is required before using that worker.
     /// No blocking process wait, output-drain thread or shell is used.
     /// Spawn and filesystem/syscall latency are not hard bounded.
     ///
