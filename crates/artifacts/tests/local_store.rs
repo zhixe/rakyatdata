@@ -773,3 +773,71 @@ fn reconciliation_obeys_writer_lock_deadline_and_verifies_empty_blob() {
     assert_eq!(report.corrupt_blobs, 0);
     assert_eq!(report.verification_bytes, 0);
 }
+
+// Controlled regular-file input and fixed worker output only. The production
+// launcher must not use unbounded output collection or a blocking wait.
+fn run_artifact_worker(
+    root: &std::path::Path,
+    source: &std::path::Path,
+    limit: &str,
+) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_artifact-worker"))
+        .arg(root)
+        .args([limit, "1024", "128"])
+        .stdin(fs::File::open(source).unwrap())
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn artifact_worker_commits_and_returns_exact_receipt() {
+    use rakyatdata_artifacts::receipt::{RECEIPT_BYTES, matches_expected_receipt};
+    use sha2::{Digest as _, Sha256};
+
+    let input = Fixture::new();
+    let source = input.0.join("input");
+    fs::write(&source, b"abc").unwrap();
+    let fixture = Fixture::new();
+    let store = fixture.store(3);
+    let mut sha256 = [0; 32];
+    sha256.copy_from_slice(&Sha256::digest(b"abc"));
+    let expected = Artifact {
+        sha256,
+        size_bytes: 3,
+    };
+
+    for _ in 0..2 {
+        let output = run_artifact_worker(&fixture.0, &source, "3");
+        assert!(output.status.success());
+        assert!(output.stderr.is_empty());
+        assert_eq!(output.stdout.len(), RECEIPT_BYTES);
+        assert!(matches_expected_receipt(&output.stdout, expected));
+        let mut verified = Vec::new();
+        store
+            .open_verified(expected)
+            .unwrap()
+            .read_to_end(&mut verified)
+            .unwrap();
+        assert_eq!(verified, b"abc");
+        fixture.assert_single_blob(expected);
+    }
+}
+
+#[test]
+fn artifact_worker_rejects_bad_limits_and_oversized_input_without_receipt() {
+    let input = Fixture::new();
+    let source = input.0.join("input");
+    fs::write(&source, b"abc").unwrap();
+    let fixture = Fixture::new();
+    let store = fixture.store(2);
+
+    for limit in ["+2", "-1", "18446744073709551616", "", "2"] {
+        let output = run_artifact_worker(&fixture.0, &source, limit);
+        assert!(!output.status.success());
+        assert!(output.stdout.is_empty());
+        assert_eq!(output.stderr, b"artifact worker failed\n");
+        assert_eq!(fixture.count(), 0);
+    }
+    assert_eq!(store.usage().unwrap(), StoreUsage::default());
+    assert_eq!(fs::read(source).unwrap(), b"abc");
+}
