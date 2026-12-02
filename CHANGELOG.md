@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added a pure, synthetic-only transport URL/redirect and resolved-address
+  policy. It performs no network I/O, DNS, TLS, retry, rate limiting or
+  streaming; a future client integration remains required.
+
 - Added deterministic, resumable local-artifact reconciliation by ascending
   hash shard. Each bounded call returns a typed continuation cursor and never
   represents an incomplete pass as complete; per-call results can be summed
