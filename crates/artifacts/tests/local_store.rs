@@ -1170,3 +1170,56 @@ fn spool_failed_launch_and_overlapping_roots_retain_capacity() {
         }
     );
 }
+
+#[test]
+fn spool_serializes_concurrent_admission() {
+    let fixture = Fixture::new();
+    let spool = transfer_spool(&fixture.0, 3, 2);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let (first, second) = thread::scope(|scope| {
+        let first = scope.spawn(|| spool.prepare_until(&b"abc"[..], deadline));
+        let second = scope.spawn(|| spool.prepare_until(&b"abc"[..], deadline));
+        (first.join().unwrap(), second.join().unwrap())
+    });
+    assert!(matches!(
+        (&first, &second),
+        (Ok(_), Err(StoreError::Budget)) | (Err(StoreError::Budget), Ok(_))
+    ));
+    drop((first, second));
+    assert_eq!(
+        spool.usage_until(deadline).unwrap(),
+        StoreUsage {
+            payload_bytes: 3,
+            entries: 2,
+        }
+    );
+}
+
+#[test]
+fn spool_cleanup_rejects_replaced_file() {
+    let fixture = Fixture::new();
+    let destination = Fixture::new();
+    let spool = transfer_spool(&fixture.0, 12, 4);
+    let launcher = worker_launcher(&destination.0, 3);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let cleanup = deadline + Duration::from_secs(5);
+    let prepared = spool.prepare_until(&b"abc"[..], deadline).unwrap();
+    let completed = prepared.launch_until(&launcher, deadline, cleanup).unwrap();
+    let path = fs::read_dir(&fixture.0)
+        .unwrap()
+        .map(|entry| entry.unwrap())
+        .find(|entry| entry.file_name().to_string_lossy().starts_with(".stage-"))
+        .unwrap()
+        .path();
+    let outside = Fixture::new();
+    let moved = outside.0.join("original");
+    fs::rename(&path, &moved).unwrap();
+    symlink(&moved, &path).unwrap();
+    assert!(matches!(
+        completed.release_until(deadline),
+        Err(StoreError::Integrity)
+    ));
+    assert!(fs::symlink_metadata(&path).unwrap().file_type().is_symlink());
+    assert_eq!(fs::read(moved).unwrap(), b"abc");
+    assert!(destination.store(3).open_verified(worker_expected()).is_ok());
+}
