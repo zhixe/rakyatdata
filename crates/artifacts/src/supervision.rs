@@ -16,6 +16,7 @@ const POLL_INTERVAL: Duration = Duration::from_millis(10);
 
 /// Result of supervising one directly owned worker.
 #[derive(Debug)]
+#[must_use = "inspect the worker outcome before retrying or publishing"]
 pub enum SupervisionOutcome {
     /// Exit observed before the execution deadline; check the exit status.
     Exited(ExitStatus),
@@ -152,7 +153,9 @@ mod tests {
             let mut child = spawn_worker(mode, &fixture);
             let deadline = Instant::now() + Duration::from_secs(10);
             let result = supervise_until(&mut child.0, deadline, deadline + Duration::from_secs(5));
-            assert!(matches!(result, SupervisionOutcome::Exited(status) if status.code() == Some(code)));
+            assert!(
+                matches!(result, SupervisionOutcome::Exited(status) if status.code() == Some(code))
+            );
             assert!(child.0.try_wait().unwrap().is_some());
         }
     }
@@ -204,7 +207,9 @@ mod tests {
         // Keep stdin open so the worker remains blocked in the next read.
         let deadline = Instant::now() + Duration::from_millis(30);
         let result = supervise_until(&mut child.0, deadline, deadline + Duration::from_secs(5));
-        assert!(matches!(result, SupervisionOutcome::Deadline(status) if status.signal() == Some(libc::SIGKILL)));
+        assert!(
+            matches!(result, SupervisionOutcome::Deadline(status) if status.signal() == Some(libc::SIGKILL))
+        );
         assert!(child.0.try_wait().unwrap().is_some());
         lock.try_lock().expect("writer lock released after termination");
         drop(lock);
