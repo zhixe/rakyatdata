@@ -30,6 +30,7 @@ mod test_support;
 pub mod launcher;
 pub mod receipt;
 pub mod reconciliation;
+pub mod spool;
 pub mod supervision;
 
 static NEXT_STAGE: AtomicU64 = AtomicU64::new(0);
@@ -149,6 +150,9 @@ impl LocalArtifactStore {
     /// filesystem errors. The caller is responsible for ownership and trusted
     /// ancestor paths; these checks alone do not establish exclusive control.
     pub fn new(root: &Path, limits: StoreLimits) -> Result<Self, StoreError> {
+        // Normalize first: lstat on "link/" would otherwise follow the link.
+        let root: PathBuf = root.components().collect();
+        let root = root.as_path();
         let metadata = fs::symlink_metadata(root)?;
         if !metadata.is_dir() || metadata.permissions().mode() & 0o077 != 0 {
             return Err(StoreError::InvalidRoot);
@@ -301,6 +305,12 @@ impl LocalArtifactStore {
     }
 
     fn create_stage(&self, deadline: Instant) -> Result<(Stage, File), StoreError> {
+        let (path, file) = self.create_stage_file(deadline)?;
+        Ok((Stage { path }, file))
+    }
+
+    // Create a unique private file; the caller chooses retention or cleanup.
+    fn create_stage_file(&self, deadline: Instant) -> Result<(PathBuf, File), StoreError> {
         for _ in 0..128 {
             check_deadline(deadline)?;
             let id = NEXT_STAGE.fetch_add(1, Ordering::Relaxed);
@@ -313,7 +323,7 @@ impl LocalArtifactStore {
                 .mode(0o600)
                 .open(&path)
             {
-                Ok(file) => return Ok((Stage { path }, file)),
+                Ok(file) => return Ok((path, file)),
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
                 Err(error) => return Err(error.into()),
             }

@@ -256,6 +256,12 @@ fn public_or_symlink_roots_are_rejected() {
         LocalArtifactStore::new(&link, limits),
         Err(StoreError::InvalidRoot)
     ));
+    // A trailing separator must not make lstat follow the final symlink.
+    let suffixed = std::path::PathBuf::from(format!("{}/", link.display()));
+    assert!(matches!(
+        LocalArtifactStore::new(&suffixed, limits),
+        Err(StoreError::InvalidRoot)
+    ));
     fs::set_permissions(&fixture.0, fs::Permissions::from_mode(0o755)).unwrap();
     assert!(matches!(
         LocalArtifactStore::new(&fixture.0, limits),
@@ -1008,4 +1014,328 @@ fn worker_zero_budget_returns_deadline_exit_without_storage_changes() {
     assert!(output.stdout.is_empty());
     assert_eq!(output.stderr, b"artifact worker failed\n");
     assert_eq!(fs::read_dir(&fixture.0).unwrap().count(), 0);
+}
+
+fn transfer_spool(
+    root: &std::path::Path,
+    max_bytes: u64,
+    max_entries: usize,
+) -> rakyatdata_artifacts::spool::TransferSpool {
+    rakyatdata_artifacts::spool::TransferSpool::new(
+        root,
+        StoreLimits {
+            max_artifact_bytes: 3,
+            max_store_bytes: max_bytes,
+            max_entries,
+        },
+    )
+    .unwrap()
+}
+
+#[test]
+fn spool_admission_counts_retained_transfers_and_entry_budget() {
+    let fixture = Fixture::new();
+    let spool = transfer_spool(&fixture.0, 5, 2);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let prepared = spool.prepare_until(&b"abc"[..], deadline).unwrap();
+    assert_eq!(prepared.artifact(), worker_expected());
+    drop(prepared);
+    assert!(matches!(
+        spool.prepare_until(&b"abc"[..], deadline),
+        Err(StoreError::Budget)
+    ));
+    assert_eq!(
+        spool.usage_until(deadline).unwrap(),
+        StoreUsage {
+            payload_bytes: 3,
+            entries: 2,
+        }
+    );
+    assert!(matches!(
+        spool.prepare_until(&b""[..], deadline),
+        Err(StoreError::Budget)
+    ));
+    let reduced = transfer_spool(&fixture.0, 1, 1);
+    assert_eq!(
+        reduced.usage_until(deadline).unwrap(),
+        spool.usage_until(deadline).unwrap()
+    );
+    assert!(matches!(
+        reduced.prepare_until(&b""[..], deadline),
+        Err(StoreError::Budget)
+    ));
+}
+
+#[test]
+fn spool_retains_interrupted_input_and_rejects_invalid_inventory() {
+    let fixture = Fixture::new();
+    let spool = transfer_spool(&fixture.0, 12, 4);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    struct InterruptedInput;
+
+    impl Read for InterruptedInput {
+        fn read(&mut self, _buffer: &mut [u8]) -> io::Result<usize> {
+            Err(io::Error::other("simulated transfer failure"))
+        }
+    }
+
+    let failure = io::repeat(0).take(2).chain(InterruptedInput);
+    assert!(matches!(
+        spool.prepare_until(failure, deadline),
+        Err(StoreError::Io(_))
+    ));
+    assert_eq!(
+        spool.usage_until(deadline).unwrap(),
+        StoreUsage {
+            payload_bytes: 2,
+            entries: 1,
+        }
+    );
+    fs::write(fixture.0.join("unexpected"), b"retain").unwrap();
+    assert!(matches!(
+        spool.usage_until(deadline),
+        Err(StoreError::Integrity)
+    ));
+    assert_eq!(fs::read(fixture.0.join("unexpected")).unwrap(), b"retain");
+}
+
+#[test]
+fn spool_deadline_and_symlink_inventory_fail_closed() {
+    let fixture = Fixture::new();
+    let spool = transfer_spool(&fixture.0, 12, 4);
+    let expired = Instant::now();
+    assert!(matches!(
+        spool.prepare_until(&b"abc"[..], expired),
+        Err(StoreError::Deadline)
+    ));
+    assert_eq!(fs::read_dir(&fixture.0).unwrap().count(), 0);
+    let outside = Fixture::new();
+    let target = outside.0.join("outside");
+    fs::write(&target, b"retain").unwrap();
+    symlink(&target, fixture.0.join(".stage-1-0")).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    assert!(matches!(
+        spool.prepare_until(&b"abc"[..], deadline),
+        Err(StoreError::Integrity)
+    ));
+    assert_eq!(fs::read(target).unwrap(), b"retain");
+}
+
+#[test]
+fn spool_worker_handoff_and_explicit_release_preserve_artifact() {
+    let fixture = Fixture::new();
+    let destination = Fixture::new();
+    let spool = transfer_spool(&fixture.0, 12, 4);
+    let launcher = worker_launcher(&destination.0, 3);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let cleanup = deadline + Duration::from_secs(5);
+    let prepared = spool.prepare_until(&b"abc"[..], deadline).unwrap();
+    let completed = prepared.launch_until(&launcher, deadline, cleanup).unwrap();
+    assert_eq!(completed.artifact(), worker_expected());
+    assert_eq!(
+        spool.usage_until(deadline).unwrap(),
+        StoreUsage {
+            payload_bytes: 3,
+            entries: 1,
+        }
+    );
+    assert_eq!(
+        completed.release_until(deadline).unwrap(),
+        worker_expected()
+    );
+    assert_eq!(spool.usage_until(deadline).unwrap(), StoreUsage::default());
+    assert!(
+        destination
+            .store(3)
+            .open_verified(worker_expected())
+            .is_ok()
+    );
+}
+
+#[test]
+fn spool_failed_launch_and_overlapping_roots_retain_capacity() {
+    use rakyatdata_artifacts::launcher::{LaunchError, WorkerFailure};
+
+    let fixture = Fixture::new();
+    let destination = Fixture::new();
+    let spool = transfer_spool(&fixture.0, 12, 4);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let cleanup = deadline + Duration::from_secs(5);
+    let launcher = worker_launcher(&destination.0, 2);
+    let prepared = spool.prepare_until(&b"abc"[..], deadline).unwrap();
+    assert!(matches!(
+        prepared.launch_until(&launcher, deadline, cleanup),
+        Err(LaunchError::Worker(WorkerFailure::Budget))
+    ));
+    let launcher = worker_launcher(&fixture.0, 3);
+    let prepared = spool.prepare_until(&b"abc"[..], deadline).unwrap();
+    assert!(matches!(
+        prepared.launch_until(&launcher, deadline, cleanup),
+        Err(LaunchError::InvalidInput)
+    ));
+    assert_eq!(
+        spool.usage_until(deadline).unwrap(),
+        StoreUsage {
+            payload_bytes: 6,
+            entries: 2,
+        }
+    );
+}
+
+#[test]
+fn spool_serializes_concurrent_admission() {
+    let fixture = Fixture::new();
+    let spool = transfer_spool(&fixture.0, 3, 2);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let (first, second) = thread::scope(|scope| {
+        let first = scope.spawn(|| spool.prepare_until(&b"abc"[..], deadline));
+        let second = scope.spawn(|| spool.prepare_until(&b"abc"[..], deadline));
+        (first.join().unwrap(), second.join().unwrap())
+    });
+    assert!(matches!(
+        (&first, &second),
+        (Ok(_), Err(StoreError::Budget)) | (Err(StoreError::Budget), Ok(_))
+    ));
+    drop((first, second));
+    assert_eq!(
+        spool.usage_until(deadline).unwrap(),
+        StoreUsage {
+            payload_bytes: 3,
+            entries: 2,
+        }
+    );
+}
+
+#[test]
+fn spool_cleanup_rejects_replaced_file() {
+    let fixture = Fixture::new();
+    let destination = Fixture::new();
+    let spool = transfer_spool(&fixture.0, 12, 4);
+    let launcher = worker_launcher(&destination.0, 3);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let cleanup = deadline + Duration::from_secs(5);
+    let prepared = spool.prepare_until(&b"abc"[..], deadline).unwrap();
+    let completed = prepared.launch_until(&launcher, deadline, cleanup).unwrap();
+    let path = fs::read_dir(&fixture.0)
+        .unwrap()
+        .map(|entry| entry.unwrap())
+        .find(|entry| entry.file_name().to_string_lossy().starts_with(".stage-"))
+        .unwrap()
+        .path();
+    let outside = Fixture::new();
+    let moved = outside.0.join("original");
+    fs::rename(&path, &moved).unwrap();
+    symlink(&moved, &path).unwrap();
+    let failure = completed.release_until(deadline).unwrap_err();
+    assert!(matches!(failure.error(), StoreError::Integrity));
+    assert!(failure.into_retry().is_some());
+    assert!(
+        fs::symlink_metadata(&path)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(fs::read(moved).unwrap(), b"abc");
+    assert!(
+        destination
+            .store(3)
+            .open_verified(worker_expected())
+            .is_ok()
+    );
+}
+
+#[test]
+fn spool_release_failure_before_unlink_returns_retry_token() {
+    let fixture = Fixture::new();
+    let destination = Fixture::new();
+    let spool = transfer_spool(&fixture.0, 12, 4);
+    let launcher = worker_launcher(&destination.0, 3);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let cleanup = deadline + Duration::from_secs(5);
+    let prepared = spool.prepare_until(&b"abc"[..], deadline).unwrap();
+    let completed = prepared.launch_until(&launcher, deadline, cleanup).unwrap();
+    let failure = completed.release_until(Instant::now()).unwrap_err();
+    assert!(matches!(failure.error(), StoreError::Deadline));
+    let completed = failure.into_retry().expect("no unlink was attempted");
+    assert_eq!(spool.usage_until(deadline).unwrap().entries, 1);
+    assert_eq!(
+        completed.release_until(deadline).unwrap(),
+        worker_expected()
+    );
+    assert_eq!(spool.usage_until(deadline).unwrap(), StoreUsage::default());
+}
+
+#[test]
+fn spool_release_rejects_extra_hard_link_and_changed_mode() {
+    let fixture = Fixture::new();
+    let destination = Fixture::new();
+    let spool = transfer_spool(&fixture.0, 12, 4);
+    let launcher = worker_launcher(&destination.0, 3);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let cleanup = deadline + Duration::from_secs(5);
+    let prepared = spool.prepare_until(&b"abc"[..], deadline).unwrap();
+    let completed = prepared.launch_until(&launcher, deadline, cleanup).unwrap();
+    let path = fs::read_dir(&fixture.0)
+        .unwrap()
+        .map(|entry| entry.unwrap())
+        .find(|entry| entry.file_name().to_string_lossy().starts_with(".stage-"))
+        .unwrap()
+        .path();
+    let outside = Fixture::new();
+    let link = outside.0.join("alias");
+    fs::hard_link(&path, &link).unwrap();
+    let failure = completed.release_until(deadline).unwrap_err();
+    assert!(matches!(failure.error(), StoreError::Integrity));
+    let completed = failure.into_retry().unwrap();
+    assert!(path.exists());
+    fs::remove_file(&link).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    let failure = completed.release_until(deadline).unwrap_err();
+    assert!(matches!(failure.error(), StoreError::Integrity));
+    assert!(path.exists());
+}
+
+#[test]
+fn spool_launch_rejects_nested_roots_in_both_directions() {
+    use rakyatdata_artifacts::launcher::LaunchError;
+
+    let fixture = Fixture::new();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let cleanup = deadline + Duration::from_secs(5);
+    let spool = transfer_spool(&fixture.0, 12, 4);
+    let prepared = spool.prepare_until(&b"abc"[..], deadline).unwrap();
+    // Created afterwards: the spool rejects any non-transfer entry.
+    let inner = fixture.0.join("inner");
+    fs::create_dir(&inner).unwrap();
+    fs::set_permissions(&inner, fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(matches!(
+        prepared.launch_until(&worker_launcher(&inner, 3), deadline, cleanup),
+        Err(LaunchError::InvalidInput)
+    ));
+    let nested = transfer_spool(&inner, 12, 4);
+    let prepared = nested.prepare_until(&b"abc"[..], deadline).unwrap();
+    assert!(matches!(
+        prepared.launch_until(&worker_launcher(&fixture.0, 3), deadline, cleanup),
+        Err(LaunchError::InvalidInput)
+    ));
+}
+
+#[test]
+fn spool_launch_rejects_symlink_destination_root() {
+    use rakyatdata_artifacts::launcher::LaunchError;
+
+    let fixture = Fixture::new();
+    let destination = Fixture::new();
+    let outside = Fixture::new();
+    let link = outside.0.join("link");
+    symlink(&destination.0, &link).unwrap();
+    let spool = transfer_spool(&fixture.0, 12, 4);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let cleanup = deadline + Duration::from_secs(5);
+    let prepared = spool.prepare_until(&b"abc"[..], deadline).unwrap();
+    assert!(matches!(
+        prepared.launch_until(&worker_launcher(&link, 3), deadline, cleanup),
+        Err(LaunchError::InvalidInput)
+    ));
+    assert_eq!(fs::read_dir(&destination.0).unwrap().count(), 0);
 }
