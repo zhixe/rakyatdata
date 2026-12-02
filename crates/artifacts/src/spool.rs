@@ -6,8 +6,9 @@
 //! no automatic recovery or deletion of unknown files is performed.
 
 use std::{
-    fs::{self, File, OpenOptions},
-    io::Read,
+    fmt,
+    fs::{self, File, Metadata, OpenOptions},
+    io::{self, Read},
     os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
     time::Instant,
@@ -98,6 +99,7 @@ impl TransferSpool {
         let artifact = copy_hash(&mut input, &mut file, limit, deadline)?;
         check_deadline(deadline)?;
         file.set_permissions(fs::Permissions::from_mode(0o400))?;
+        check_deadline(deadline)?;
         file.sync_all()?;
         let metadata = file.metadata()?;
         drop(file);
@@ -108,14 +110,10 @@ impl TransferSpool {
             .open(&path)
             .map_err(classify_open_error)?;
         let opened = input.metadata()?;
-        if !opened.is_file()
-            || opened.dev() != metadata.dev()
-            || opened.ino() != metadata.ino()
-            || opened.len() != artifact.size_bytes
-            || opened.permissions().mode() & 0o777 != 0o400
-        {
+        if !is_sealed_transfer(&opened, metadata.dev(), metadata.ino(), artifact.size_bytes) {
             return Err(StoreError::Integrity);
         }
+        check_deadline(deadline)?;
         File::open(&self.store.root)?.sync_all()?;
         check_deadline(deadline)?;
         Ok(PreparedSpool {
@@ -173,10 +171,26 @@ impl<'a> PreparedSpool<'a> {
         if root.starts_with(spool_root) || spool_root.starts_with(&root) {
             return Err(LaunchError::InvalidInput);
         }
+        // Distinct canonical paths may still name one directory (bind mount).
+        let (store_dir, spool_dir) = (fs::metadata(&root)?, fs::metadata(spool_root)?);
+        if store_dir.dev() == spool_dir.dev() && store_dir.ino() == spool_dir.ino() {
+            return Err(LaunchError::InvalidInput);
+        }
+        // Hold a duplicate descriptor so the inode cannot be recycled before
+        // cleanup; the worker receives the original handle.
+        let identity = self.input.try_clone()?;
+        // Spawn with the checked canonical path, so a symlink retargeted after
+        // the overlap check cannot redirect the worker into the spool.
+        let checked = WorkerLauncher {
+            executable: launcher.executable,
+            root: &root,
+            limits: launcher.limits,
+        };
         let artifact =
-            launcher.store_until(self.input, self.artifact, deadline, cleanup_deadline)?;
+            checked.store_until(self.input, self.artifact, deadline, cleanup_deadline)?;
         Ok(CompletedSpool {
             spool: self.spool,
+            identity,
             path: self.path,
             artifact,
             device: self.device,
@@ -192,13 +206,16 @@ impl<'a> PreparedSpool<'a> {
 #[must_use = "release the completed spool explicitly or retain its capacity charge"]
 pub struct CompletedSpool<'a> {
     spool: &'a TransferSpool,
+    // Keeps the inode allocated, so a matching device/inode cannot be a
+    // recycled number for a different file.
+    identity: File,
     path: PathBuf,
     artifact: Artifact,
     device: u64,
     inode: u64,
 }
 
-impl CompletedSpool<'_> {
+impl<'a> CompletedSpool<'a> {
     /// Return the worker-confirmed artifact identity.
     #[must_use]
     pub fn artifact(&self) -> Artifact {
@@ -207,28 +224,115 @@ impl CompletedSpool<'_> {
 
     /// Release only this completed transfer after the worker has been reaped.
     ///
-    /// The original file identity and read-only metadata must match under
-    /// the spool lock. The directory is synced after unlinking.
+    /// The original file identity (device, inode, length, regular type, a
+    /// single link and read-only mode) must match under the spool lock.
+    /// The directory is synced after unlinking.
     ///
     /// # Errors
-    /// Returns deadline, integrity or I/O failure. A failure after unlink
-    /// may leave the directory update unconfirmed; the artifact itself is
-    /// already stored. Never infer cleanup success from an error.
-    pub fn release_until(self, deadline: Instant) -> Result<Artifact, StoreError> {
-        let _lock = self.spool.store.writer_lock(deadline)?;
-        let metadata = fs::symlink_metadata(&self.path)?;
-        if !metadata.is_file()
-            || metadata.dev() != self.device
-            || metadata.ino() != self.inode
-            || metadata.len() != self.artifact.size_bytes
-            || metadata.permissions().mode() & 0o777 != 0o400
-        {
-            return Err(StoreError::Integrity);
+    /// Returns deadline, integrity or I/O failure. When no unlink was
+    /// attempted or the unlink itself failed, [`ReleaseError::into_retry`]
+    /// returns this token for another attempt. A failure after unlink may
+    /// leave the directory update unconfirmed and yields no token; the
+    /// artifact itself is already stored. Never infer cleanup success from
+    /// an error.
+    pub fn release_until(self, deadline: Instant) -> Result<Artifact, ReleaseError<'a>> {
+        let _lock = match self.verify_until(deadline) {
+            Ok(lock) => lock,
+            Err(error) => return Err(ReleaseError::retry(error, self)),
+        };
+        if let Err(error) = fs::remove_file(&self.path) {
+            return Err(ReleaseError::retry(error.into(), self));
         }
-        check_deadline(deadline)?;
-        fs::remove_file(&self.path)?;
         File::open(&self.spool.store.root)?.sync_all()?;
         check_deadline(deadline)?;
         Ok(self.artifact)
     }
+
+    // Take the lock and confirm the file is still exactly the sealed transfer.
+    fn verify_until(&self, deadline: Instant) -> Result<File, StoreError> {
+        let lock = self.spool.store.writer_lock(deadline)?;
+        let held = self.identity.metadata()?;
+        let metadata = fs::symlink_metadata(&self.path)?;
+        if !is_sealed_transfer(&held, self.device, self.inode, self.artifact.size_bytes)
+            || !is_sealed_transfer(&metadata, self.device, self.inode, self.artifact.size_bytes)
+        {
+            return Err(StoreError::Integrity);
+        }
+        check_deadline(deadline)?;
+        Ok(lock)
+    }
+}
+
+/// Failed release, optionally returning the token when retry is still valid.
+pub struct ReleaseError<'a> {
+    error: StoreError,
+    spool: Option<CompletedSpool<'a>>,
+}
+
+impl<'a> ReleaseError<'a> {
+    fn retry(error: StoreError, spool: CompletedSpool<'a>) -> Self {
+        Self {
+            error,
+            spool: Some(spool),
+        }
+    }
+
+    /// The underlying storage failure.
+    #[must_use]
+    pub fn error(&self) -> &StoreError {
+        &self.error
+    }
+
+    /// The unconsumed token, present only when the unlink did not happen.
+    #[must_use]
+    pub fn into_retry(self) -> Option<CompletedSpool<'a>> {
+        self.spool
+    }
+}
+
+impl From<io::Error> for ReleaseError<'_> {
+    // Only reachable after the unlink: no token remains to retry.
+    fn from(error: io::Error) -> Self {
+        Self {
+            error: error.into(),
+            spool: None,
+        }
+    }
+}
+
+impl From<StoreError> for ReleaseError<'_> {
+    fn from(error: StoreError) -> Self {
+        Self { error, spool: None }
+    }
+}
+
+impl fmt::Debug for ReleaseError<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ReleaseError")
+            .field("error", &self.error)
+            .field("retryable", &self.spool.is_some())
+            .finish()
+    }
+}
+
+impl fmt::Display for ReleaseError<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.error.fmt(f)
+    }
+}
+
+impl std::error::Error for ReleaseError<'_> {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.error)
+    }
+}
+
+// A sealed transfer is a single-link regular file with the recorded identity.
+fn is_sealed_transfer(metadata: &Metadata, device: u64, inode: u64, length: u64) -> bool {
+    metadata.is_file()
+        && metadata.dev() == device
+        && metadata.ino() == inode
+        && metadata.len() == length
+        && metadata.nlink() == 1
+        && metadata.permissions().mode() & 0o777 == 0o400
 }

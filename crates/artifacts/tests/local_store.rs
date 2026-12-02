@@ -256,6 +256,12 @@ fn public_or_symlink_roots_are_rejected() {
         LocalArtifactStore::new(&link, limits),
         Err(StoreError::InvalidRoot)
     ));
+    // A trailing separator must not make lstat follow the final symlink.
+    let suffixed = std::path::PathBuf::from(format!("{}/", link.display()));
+    assert!(matches!(
+        LocalArtifactStore::new(&suffixed, limits),
+        Err(StoreError::InvalidRoot)
+    ));
     fs::set_permissions(&fixture.0, fs::Permissions::from_mode(0o755)).unwrap();
     assert!(matches!(
         LocalArtifactStore::new(&fixture.0, limits),
@@ -1220,10 +1226,9 @@ fn spool_cleanup_rejects_replaced_file() {
     let moved = outside.0.join("original");
     fs::rename(&path, &moved).unwrap();
     symlink(&moved, &path).unwrap();
-    assert!(matches!(
-        completed.release_until(deadline),
-        Err(StoreError::Integrity)
-    ));
+    let failure = completed.release_until(deadline).unwrap_err();
+    assert!(matches!(failure.error(), StoreError::Integrity));
+    assert!(failure.into_retry().is_some());
     assert!(
         fs::symlink_metadata(&path)
             .unwrap()
@@ -1237,4 +1242,80 @@ fn spool_cleanup_rejects_replaced_file() {
             .open_verified(worker_expected())
             .is_ok()
     );
+}
+
+#[test]
+fn spool_release_failure_before_unlink_returns_retry_token() {
+    let fixture = Fixture::new();
+    let destination = Fixture::new();
+    let spool = transfer_spool(&fixture.0, 12, 4);
+    let launcher = worker_launcher(&destination.0, 3);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let cleanup = deadline + Duration::from_secs(5);
+    let prepared = spool.prepare_until(&b"abc"[..], deadline).unwrap();
+    let completed = prepared.launch_until(&launcher, deadline, cleanup).unwrap();
+    let failure = completed.release_until(Instant::now()).unwrap_err();
+    assert!(matches!(failure.error(), StoreError::Deadline));
+    let completed = failure.into_retry().expect("no unlink was attempted");
+    assert_eq!(spool.usage_until(deadline).unwrap().entries, 1);
+    assert_eq!(
+        completed.release_until(deadline).unwrap(),
+        worker_expected()
+    );
+    assert_eq!(spool.usage_until(deadline).unwrap(), StoreUsage::default());
+}
+
+#[test]
+fn spool_release_rejects_extra_hard_link_and_changed_mode() {
+    let fixture = Fixture::new();
+    let destination = Fixture::new();
+    let spool = transfer_spool(&fixture.0, 12, 4);
+    let launcher = worker_launcher(&destination.0, 3);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let cleanup = deadline + Duration::from_secs(5);
+    let prepared = spool.prepare_until(&b"abc"[..], deadline).unwrap();
+    let completed = prepared.launch_until(&launcher, deadline, cleanup).unwrap();
+    let path = fs::read_dir(&fixture.0)
+        .unwrap()
+        .map(|entry| entry.unwrap())
+        .find(|entry| entry.file_name().to_string_lossy().starts_with(".stage-"))
+        .unwrap()
+        .path();
+    let outside = Fixture::new();
+    let link = outside.0.join("alias");
+    fs::hard_link(&path, &link).unwrap();
+    let failure = completed.release_until(deadline).unwrap_err();
+    assert!(matches!(failure.error(), StoreError::Integrity));
+    let completed = failure.into_retry().unwrap();
+    assert!(path.exists());
+    fs::remove_file(&link).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    let failure = completed.release_until(deadline).unwrap_err();
+    assert!(matches!(failure.error(), StoreError::Integrity));
+    assert!(path.exists());
+}
+
+#[test]
+fn spool_launch_rejects_nested_roots_in_both_directions() {
+    use rakyatdata_artifacts::launcher::LaunchError;
+
+    let fixture = Fixture::new();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let cleanup = deadline + Duration::from_secs(5);
+    let spool = transfer_spool(&fixture.0, 12, 4);
+    let prepared = spool.prepare_until(&b"abc"[..], deadline).unwrap();
+    // Created afterwards: the spool rejects any non-transfer entry.
+    let inner = fixture.0.join("inner");
+    fs::create_dir(&inner).unwrap();
+    fs::set_permissions(&inner, fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(matches!(
+        prepared.launch_until(&worker_launcher(&inner, 3), deadline, cleanup),
+        Err(LaunchError::InvalidInput)
+    ));
+    let nested = transfer_spool(&inner, 12, 4);
+    let prepared = nested.prepare_until(&b"abc"[..], deadline).unwrap();
+    assert!(matches!(
+        prepared.launch_until(&worker_launcher(&fixture.0, 3), deadline, cleanup),
+        Err(LaunchError::InvalidInput)
+    ));
 }

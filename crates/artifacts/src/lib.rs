@@ -150,6 +150,9 @@ impl LocalArtifactStore {
     /// filesystem errors. The caller is responsible for ownership and trusted
     /// ancestor paths; these checks alone do not establish exclusive control.
     pub fn new(root: &Path, limits: StoreLimits) -> Result<Self, StoreError> {
+        // Normalize first: lstat on "link/" would otherwise follow the link.
+        let root: PathBuf = root.components().collect();
+        let root = root.as_path();
         let metadata = fs::symlink_metadata(root)?;
         if !metadata.is_dir() || metadata.permissions().mode() & 0o077 != 0 {
             return Err(StoreError::InvalidRoot);
