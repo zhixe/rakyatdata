@@ -48,3 +48,5 @@
 - Added test-build-only process interruption checkpoints at five artifact finalization boundaries, shared test fixtures, and ignored-helper regression coverage on both Rust toolchains. Actual execution pending CI; no production recovery deletion or power-loss guarantee.
 
 - Added cooperative monotonic storage deadlines across lock contention, inventory scans, streaming and verified installation. Seven new regression tests pending CI. Hard blocking-I/O cancellation and read-only recovery reconciliation remain gated.
+
+- Added read-only local artifact reconciliation with expected-hash membership, verified content, staging accounting and bounded verification. Five new regression tests pending CI. No automatic recovery deletion; transport timeouts and database reconciliation remain gated.
