@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added bounded snapshot-based local artifact reconciliation. Inventory metadata is captured under the writer lock, then immutable blob verification occurs after releasing it; concurrent additions are excluded from the report, and vanished or replaced snapshot entries remain distinct from corruption. No cleanup, publication, or live source activation.
+
 - Draft Phase 0 research, data registry, architecture and delivery gates. No runtime or release yet.
 
 - Reviewer approved contract checkpoint 013dbfc in [PR discussion](https://github.com/zhixe/rakyatdata/pull/4#issuecomment-7251098393); reported OpenAPI external refs, SDL, five JSON Schemas, registry instance and AsyncAPI CLI passing. These are reviewer-reported, not independently reproduced.
