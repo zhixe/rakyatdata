@@ -27,6 +27,7 @@ mod deadline_tests;
 #[path = "../tests/support/mod.rs"]
 mod test_support;
 
+pub mod receipt;
 pub mod reconciliation;
 pub mod supervision;
 
