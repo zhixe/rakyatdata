@@ -143,13 +143,13 @@ Eleven new normal tests cover aggregate and entry budgets with retained failures
 
 ## Read-only spool reconciliation
 
-`TransferSpool::reconcile_until(max_visit, deadline)` classifies retained spool entries. It takes the shared writer lock, enumerates the directory and calls `lstat` on each entry. It never opens, hashes, moves or removes anything, so a FIFO or symlink cannot stall or redirect it. Unlike `usage_until`, unknown entries are reported rather than rejected. The writer lock excludes cooperating writers for the scan, which is bounded by `max_visit` and the cooperative deadline.
+`TransferSpool::reconcile_until(max_visit, deadline)` classifies retained spool entries. It takes the shared writer lock, enumerates the directory and calls `lstat` on each entry. It never opens, hashes, moves or removes a retained entry, so a FIFO or symlink cannot stall or redirect it. Like every spool operation it may create the private capacity lock file in a pristine root. Unlike `usage_until`, unknown entries are reported rather than rejected. The writer lock excludes cooperating writers for the scan, which is bounded by `max_visit` and the cooperative deadline; entries are sorted after the lock is released and the deadline is checked again, so a late report is an error. Entry names are returned raw (`OsString`) because distinct non-UTF-8 names can render identically.
 
 Classes, each tied to the evidence that supports it:
 
 | Class | Evidence | What it does not prove |
 |---|---|---|
-| Sealed | spool-shaped name, single-link regular file, mode 0400 | Not that the file is abandoned: a live `PreparedSpool` or `CompletedSpool` may own it. Content is not verified. |
+| Sealed | spool-shaped name, single-link regular file, mode 0400 | Not that the file is abandoned: a live `PreparedSpool` or `CompletedSpool` may own it. The writer sets 0400 before syncing, so durability and completeness are not proven; content is not verified. |
 | Incomplete | spool-shaped name, single-link regular file, mode 0600, observed under the writer lock | Establishes that no cooperating writer is mid-write, so the write failed, was interrupted or crashed before sealing. A non-cooperating writer is outside the model. |
 | Malformed | spool-shaped name but a type, mode or link count the spool never produces | Cause is unknown. |
 | Unexpected | a name the spool never creates | Ownership is unknown. |
@@ -167,4 +167,4 @@ No recovery, quarantine or deletion code exists. A later, separately reviewed ch
 
 ### Tests
 
-Three new normal tests: a mixed inventory (sealed, incomplete, symlink, directory, wrong mode, extra hard link, FIFO, foreign file and directory) classified correctly with the directory listing unchanged; the visit limit reporting an incomplete scan, including exactly at the limit and at zero; and expired-deadline and lock-contention behaviour. Local fmt, Clippy, build, tests including ignored helpers and Rustdoc passed on Rust 1.100.1 and 1.95.0 (54 normal tests and three ignored helpers in the artifacts crate). CI results are recorded on the pull request. No dependencies, lockfile, workflows, migrations, contracts or live sources. Resumable scanning, inventory verification outside the writer lock, transport deadlines and fenced publication remain separate gates.
+Three new normal tests: a mixed inventory (sealed, incomplete, symlink, directory, wrong mode, extra hard link, FIFO, foreign file and directory, and colliding non-UTF-8 names) with each fixture's exact class and size asserted and the directory listing unchanged; the visit limit reporting an incomplete scan, including exactly at the limit and at zero; and expired-deadline and lock-contention behaviour. Local fmt, Clippy, build, tests including ignored helpers and Rustdoc passed on Rust 1.100.1 and 1.95.0 (54 normal tests and three ignored helpers in the artifacts crate). CI results are recorded on the pull request. No dependencies, lockfile, workflows, migrations, contracts or live sources. Resumable scanning, inventory verification outside the writer lock, transport deadlines and fenced publication remain separate gates.

@@ -1392,7 +1392,25 @@ fn spool_reconciliation_classifies_by_evidence_and_changes_nothing() {
     let report = spool.reconcile_until(64, deadline).unwrap();
     assert!(report.complete);
     assert_eq!(spool_names(root), before);
-    assert_eq!(report.count(Sealed), 1);
+    let expected = [
+        (".stage-1-1", Malformed, 0),
+        (".stage-1-2", Malformed, 0),
+        (".stage-1-3", Malformed, 3),
+        (".stage-1-4", Malformed, 2),
+        (".stage-1-5", Malformed, 2),
+        (".stage-1-6", Malformed, 0),
+        ("foreign-dir", Unexpected, 0),
+        ("foreign.txt", Unexpected, 4),
+    ];
+    for (name, class, size) in expected {
+        let entry = report
+            .entries
+            .iter()
+            .find(|entry| entry.name == name)
+            .unwrap();
+        assert_eq!((entry.class, entry.size_bytes), (class, size), "{name}");
+    }
+
     assert_eq!(report.count(Incomplete), 1);
     assert_eq!(report.count(Malformed), 6);
     assert_eq!(report.count(Unexpected), 2);
@@ -1406,6 +1424,25 @@ fn spool_reconciliation_classifies_by_evidence_and_changes_nothing() {
     assert_eq!(incomplete.size_bytes, 2);
     assert!(report.entries.windows(2).all(|w| w[0].name < w[1].name));
     assert_eq!(fs::read(root.join("foreign.txt")).unwrap(), b"keep");
+
+    // Distinct non-UTF-8 names stay distinct and are never stage names.
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+    for bytes in [
+        &b"bad-\xff"[..],
+        &b"bad-\xfe"[..],
+        "bad-\u{fffd}".as_bytes(),
+    ] {
+        fs::write(root.join(OsStr::from_bytes(bytes)), b"x").unwrap();
+    }
+    let report = spool.reconcile_until(64, deadline).unwrap();
+    let raw: Vec<_> = report
+        .entries
+        .iter()
+        .filter(|entry| entry.name.as_bytes().starts_with(b"bad-"))
+        .collect();
+    assert_eq!(raw.len(), 3);
+    assert!(raw.iter().all(|entry| entry.class == Unexpected));
+    assert!(raw.windows(2).all(|w| w[0].name < w[1].name));
 }
 
 #[test]

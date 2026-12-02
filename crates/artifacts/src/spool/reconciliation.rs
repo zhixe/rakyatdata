@@ -3,9 +3,11 @@
 //! Classification uses only evidence the filesystem and the shared writer lock
 //! can supply: entry name, type, link count and permission bits. A process id,
 //! a file name or a modification time is never treated as proof of abandonment.
-//! Nothing is opened, hashed, moved or removed.
+//! No retained entry is opened, hashed, moved or removed. Like every spool
+//! operation, the call may create the private capacity lock file.
 
 use std::{
+    ffi::OsString,
     fs::Metadata,
     os::unix::fs::{MetadataExt, PermissionsExt},
     time::Instant,
@@ -19,7 +21,8 @@ use crate::{LOCK_NAME, StoreError, check_deadline, is_stage_name};
 pub enum SpoolEntryClass {
     /// A single-link regular file sealed read-only (mode 0400).
     ///
-    /// Written completely and synced, but its owner is unknown. A live
+    /// The writer sets 0400 before it syncs, so this does not prove the
+    /// bytes are durable or complete. Its owner is unknown: a live
     /// `PreparedSpool` or `CompletedSpool` may still own it, so it is
     /// potentially active. Content is not verified here.
     Sealed,
@@ -40,8 +43,9 @@ pub enum SpoolEntryClass {
 /// One inspected entry. Sizes count regular files only.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SpoolEntry {
-    /// Directory entry name, lossily decoded when not valid UTF-8.
-    pub name: String,
+    /// Raw directory entry name; use `to_string_lossy` only for display, as
+    /// distinct non-UTF-8 names can render identically.
+    pub name: OsString,
     /// Evidence-based classification.
     pub class: SpoolEntryClass,
     /// Logical length of a regular file, otherwise zero.
@@ -87,7 +91,8 @@ impl TransferSpool {
     /// Classify retained entries without modifying or opening any of them.
     ///
     /// Holds the writer lock for the scan, which blocks cooperating writers
-    /// for its duration, bounded by `max_visit` and the deadline. Only
+    /// for its duration, bounded by `max_visit` and the deadline. Sorting
+    /// happens after the lock is released. Only
     /// `lstat` is used, so a FIFO or symlink cannot stall or redirect it.
     /// Unlike [`TransferSpool::usage_until`], unknown entries are reported,
     /// not rejected. The result is never a deletion authorization.
@@ -100,7 +105,7 @@ impl TransferSpool {
         max_visit: usize,
         deadline: Instant,
     ) -> Result<SpoolReconciliation, StoreError> {
-        let _lock = self.store.writer_lock(deadline)?;
+        let lock = self.store.writer_lock(deadline)?;
         let mut entries = Vec::new();
         let mut complete = true;
         for entry in std::fs::read_dir(&self.store.root)? {
@@ -114,27 +119,26 @@ impl TransferSpool {
                 complete = false;
                 break;
             }
-            let name = raw.to_string_lossy().into_owned();
             let metadata = std::fs::symlink_metadata(entry.path())?;
-            // A lossy name can never equal a valid stage name by accident.
-            let class = if raw.to_str().is_some() {
-                classify(&name, &metadata)
-            } else {
-                SpoolEntryClass::Unexpected
-            };
+            let class = raw.to_str().map_or(SpoolEntryClass::Unexpected, |name| {
+                classify(name, &metadata)
+            });
             let size_bytes = if metadata.is_file() {
                 metadata.len()
             } else {
                 0
             };
             entries.push(SpoolEntry {
-                name,
+                name: raw,
                 class,
                 size_bytes,
             });
         }
-        check_deadline(deadline)?;
+        // Release the lock before sorting so writers wait only for the scan,
+        // then re-check the deadline: a report that arrives late is an error.
+        drop(lock);
         entries.sort_by(|a, b| a.name.cmp(&b.name));
+        check_deadline(deadline)?;
         Ok(SpoolReconciliation { entries, complete })
     }
 }
