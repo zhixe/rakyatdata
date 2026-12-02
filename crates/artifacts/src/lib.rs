@@ -28,6 +28,7 @@ mod deadline_tests;
 mod test_support;
 
 pub mod reconciliation;
+pub mod supervision;
 
 static NEXT_STAGE: AtomicU64 = AtomicU64::new(0);
 const BUFFER_BYTES: usize = 16 * 1024;
