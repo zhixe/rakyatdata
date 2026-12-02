@@ -1339,3 +1339,121 @@ fn spool_launch_rejects_symlink_destination_root() {
     ));
     assert_eq!(fs::read_dir(&destination.0).unwrap().count(), 0);
 }
+
+fn spool_names(root: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<_> = fs::read_dir(root)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn spool_reconciliation_classifies_by_evidence_and_changes_nothing() {
+    use rakyatdata_artifacts::spool::SpoolEntryClass::{Incomplete, Malformed, Sealed, Unexpected};
+
+    let fixture = Fixture::new();
+    let spool = transfer_spool(&fixture.0, 64, 16);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    assert!(spool.reconcile_until(8, deadline).unwrap().complete);
+
+    drop(spool.prepare_until(&b"abc"[..], deadline).unwrap());
+    struct Failing;
+    impl Read for Failing {
+        fn read(&mut self, _buffer: &mut [u8]) -> io::Result<usize> {
+            Err(io::Error::other("simulated transfer failure"))
+        }
+    }
+    assert!(
+        spool
+            .prepare_until(io::repeat(1).take(2).chain(Failing), deadline)
+            .is_err()
+    );
+    let root = &fixture.0;
+    symlink("/nonexistent", root.join(".stage-1-1")).unwrap();
+    fs::create_dir(root.join(".stage-1-2")).unwrap();
+    fs::write(root.join(".stage-1-3"), b"xyz").unwrap();
+    fs::set_permissions(root.join(".stage-1-3"), fs::Permissions::from_mode(0o644)).unwrap();
+    fs::write(root.join(".stage-1-4"), b"hl").unwrap();
+    fs::hard_link(root.join(".stage-1-4"), root.join(".stage-1-5")).unwrap();
+    // The workspace forbids unsafe code, so create the FIFO with mkfifo(1).
+    assert!(
+        Command::new("mkfifo")
+            .arg(root.join(".stage-1-6"))
+            .status()
+            .unwrap()
+            .success()
+    );
+    fs::write(root.join("foreign.txt"), b"keep").unwrap();
+    fs::create_dir(root.join("foreign-dir")).unwrap();
+
+    let before = spool_names(root);
+    let report = spool.reconcile_until(64, deadline).unwrap();
+    assert!(report.complete);
+    assert_eq!(spool_names(root), before);
+    assert_eq!(report.count(Sealed), 1);
+    assert_eq!(report.count(Incomplete), 1);
+    assert_eq!(report.count(Malformed), 6);
+    assert_eq!(report.count(Unexpected), 2);
+    let sealed = report.entries.iter().find(|e| e.class == Sealed).unwrap();
+    assert_eq!(sealed.size_bytes, 3);
+    let incomplete = report
+        .entries
+        .iter()
+        .find(|e| e.class == Incomplete)
+        .unwrap();
+    assert_eq!(incomplete.size_bytes, 2);
+    assert!(report.entries.windows(2).all(|w| w[0].name < w[1].name));
+    assert_eq!(fs::read(root.join("foreign.txt")).unwrap(), b"keep");
+}
+
+#[test]
+fn spool_reconciliation_reports_incomplete_scan_at_visit_limit() {
+    let fixture = Fixture::new();
+    let spool = transfer_spool(&fixture.0, 64, 16);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    for _ in 0..3 {
+        drop(spool.prepare_until(&b"a"[..], deadline).unwrap());
+    }
+    let exact = spool.reconcile_until(3, deadline).unwrap();
+    assert!(exact.complete);
+    assert_eq!(exact.entries.len(), 3);
+    let limited = spool.reconcile_until(2, deadline).unwrap();
+    assert!(!limited.complete);
+    assert_eq!(limited.entries.len(), 2);
+    assert!(!spool.reconcile_until(0, deadline).unwrap().complete);
+}
+
+#[test]
+fn spool_reconciliation_honors_deadline_and_lock_contention() {
+    let fixture = Fixture::new();
+    let spool = transfer_spool(&fixture.0, 64, 16);
+    assert!(matches!(
+        spool.reconcile_until(8, Instant::now()),
+        Err(StoreError::Deadline)
+    ));
+    // The first successful call creates the private lock file.
+    assert!(
+        spool
+            .reconcile_until(8, Instant::now() + Duration::from_secs(5))
+            .unwrap()
+            .complete
+    );
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(fixture.0.join(".capacity-lock"))
+        .unwrap();
+    lock.lock().unwrap();
+    assert!(matches!(
+        spool.reconcile_until(8, Instant::now() + Duration::from_millis(100)),
+        Err(StoreError::Deadline)
+    ));
+    drop(lock);
+    assert!(
+        spool
+            .reconcile_until(8, Instant::now() + Duration::from_secs(5))
+            .is_ok()
+    );
+}

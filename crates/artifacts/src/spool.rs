@@ -14,6 +14,9 @@ use std::{
     time::Instant,
 };
 
+mod reconciliation;
+pub use reconciliation::{SpoolEntry, SpoolEntryClass, SpoolReconciliation};
+
 use crate::{
     Artifact, LOCK_NAME, LocalArtifactStore, StoreError, StoreLimits, StoreUsage, check_deadline,
     classify_open_error, copy_hash, is_stage_name,
