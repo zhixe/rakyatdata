@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added a pure, synthetic-only transport URL/redirect and resolved-address
+  policy. It performs no network I/O, DNS, TLS, retry, rate limiting or
+  streaming; a future client integration remains required.
+
 - Draft Phase 0 research, data registry, architecture and delivery gates. No runtime or release yet.
 
 - Reviewer approved contract checkpoint 013dbfc in [PR discussion](https://github.com/zhixe/rakyatdata/pull/4#issuecomment-7251098393); reported OpenAPI external refs, SDL, five JSON Schemas, registry instance and AsyncAPI CLI passing. These are reviewer-reported, not independently reproduced.
