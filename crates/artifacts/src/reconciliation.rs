@@ -3,7 +3,7 @@
 use std::{
     fs::{self, OpenOptions},
     io,
-    os::unix::fs::{MetadataExt, OpenOptionsExt},
+    os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
     time::Instant,
 };
 
@@ -48,6 +48,43 @@ pub struct ReconciliationReport {
     pub verification_bytes: u64,
 }
 
+/// Position of the first shard not yet reconciled in a resumable pass.
+///
+/// Values always identify one of the 256 lowercase two-hex-character shard
+/// directories. Constructing an out-of-range cursor is impossible through the
+/// public API; callers resume exclusively with a value returned in
+/// [`ReconcileShardsReport::next`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+pub struct ReconcileCursor(u8);
+
+impl ReconcileCursor {
+    /// Start a new pass at shard `00`.
+    #[must_use]
+    pub const fn start() -> Self {
+        Self(0)
+    }
+
+    /// Return the next shard's numeric index, from `0` through `255`.
+    #[must_use]
+    pub const fn next_shard(self) -> u8 {
+        self.0
+    }
+}
+
+/// Result of one resumable shard-reconciliation call.
+///
+/// [`Self::report`] covers only the selected consecutive shards. Stage files
+/// are root-level entries, so they are counted only by the call starting at
+/// [`ReconcileCursor::start`]. Sum report counters over calls to obtain a full
+/// pass total. A `next` value means that the pass is incomplete.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ReconcileShardsReport {
+    /// Counters for the shards processed by this call.
+    pub report: ReconciliationReport,
+    /// The first shard not processed by this call, or `None` after shard `ff`.
+    pub next: Option<ReconcileCursor>,
+}
+
 // This is deliberately an owned, bounded list: it is the only inventory-sized
 // allocation in reconcile_snapshot_until, and it outlives the writer lock.
 struct SnapshotEntry {
@@ -77,6 +114,133 @@ fn parse_hash(name: &str) -> Result<Hash, StoreError> {
 }
 
 impl LocalArtifactStore {
+    /// Reconcile consecutive hash shards under a per-call verification budget.
+    ///
+    /// The caller supplies the complete, sorted, unique expected list on every
+    /// call and resumes with the preceding result's [`ReconcileShardsReport::next`].
+    /// A call validates all root-level entries, but snapshots and verifies only
+    /// its selected shards in ascending order. It includes whole shards until
+    /// the next shard would exceed either bound; if the first shard alone
+    /// exceeds a bound, it returns [StoreError::Budget].
+    ///
+    /// The writer lock protects each call's inventory snapshot only. A full
+    /// multi-call pass is not an atomic snapshot: changes to shards already
+    /// processed are not revalidated. Stage counters are root-level and occur
+    /// only in the call whose cursor is `None` or [`ReconcileCursor::start`].
+    /// All other counters are per call and must be summed by the caller.
+    ///
+    /// # Errors
+    ///
+    /// Returns no partial result for invalid expected input, invalid root or
+    /// shard entries, deadline expiry, I/O failure, or a first shard that
+    /// cannot fit either budget.
+    pub fn reconcile_shards_until(
+        &self,
+        expected: &[Artifact],
+        cursor: Option<ReconcileCursor>,
+        max_verify_bytes: u64,
+        max_snapshot_entries: usize,
+        deadline: Instant,
+    ) -> Result<ReconcileShardsReport, StoreError> {
+        check_deadline(deadline)?;
+        for pair in expected.windows(2) {
+            check_deadline(deadline)?;
+            if pair[0].sha256 >= pair[1].sha256 {
+                return Err(StoreError::InvalidExpected);
+            }
+        }
+
+        let start = cursor.unwrap_or_else(ReconcileCursor::start).0;
+        let (mut report, snapshot, next) = {
+            let _lock = self.writer_lock(deadline)?;
+            let mut report = ReconciliationReport::default();
+            let mut root_usage = StoreUsage::default();
+
+            // Validate every root entry without descending into non-selected
+            // shards. Count root-level stages only at the beginning of a pass.
+            for entry in fs::read_dir(&self.root)? {
+                check_deadline(deadline)?;
+                let entry = entry?;
+                let name = entry.file_name();
+                let name = name.to_str().ok_or(StoreError::Integrity)?;
+                if name == super::LOCK_NAME {
+                    continue;
+                }
+                if super::is_stage_name(name) {
+                    let size = self.shard_entry_size(&entry.path())?;
+                    if start == 0 {
+                        root_usage.entries = root_usage
+                            .entries
+                            .checked_add(1)
+                            .ok_or(StoreError::Budget)?;
+                        root_usage.payload_bytes = root_usage
+                            .payload_bytes
+                            .checked_add(size)
+                            .ok_or(StoreError::Budget)?;
+                        report.stage_files = report
+                            .stage_files
+                            .checked_add(1)
+                            .ok_or(StoreError::Budget)?;
+                        report.stage_bytes = report
+                            .stage_bytes
+                            .checked_add(size)
+                            .ok_or(StoreError::Budget)?;
+                    }
+                } else if super::is_lower_hex(name, 2) {
+                    let _directory = Self::open_shard(&entry.path())?;
+                } else {
+                    return Err(StoreError::Integrity);
+                }
+            }
+
+            let mut snapshot = Vec::new();
+            let mut usage = root_usage;
+            let mut shard = start;
+            let next = loop {
+                check_deadline(deadline)?;
+                // Snapshot one candidate shard at a time. A candidate that
+                // cannot fit is discarded, so the writer lock performs at
+                // most one extra shard's work and no shard is enumerated
+                // twice.
+                let candidate = self.snapshot_shard(expected, shard, deadline)?;
+                let verification_bytes = report
+                    .verification_bytes
+                    .checked_add(candidate.report.verification_bytes)
+                    .ok_or(StoreError::Budget)?;
+                let snapshot_entries = snapshot
+                    .len()
+                    .checked_add(candidate.snapshot.len())
+                    .ok_or(StoreError::Budget)?;
+                if verification_bytes > max_verify_bytes || snapshot_entries > max_snapshot_entries
+                {
+                    if shard == start {
+                        return Err(StoreError::Budget);
+                    }
+                    break Some(ReconcileCursor(shard));
+                }
+                Self::add_report(&mut report, candidate.report)?;
+                Self::add_usage(&mut usage, candidate.usage)?;
+                snapshot.extend(candidate.snapshot);
+                if shard == u8::MAX {
+                    break None;
+                }
+                shard = shard.checked_add(1).ok_or(StoreError::Budget)?;
+            };
+            report.usage = usage;
+            report.snapshot = usage;
+            (report, snapshot, next)
+        };
+
+        for entry in &snapshot {
+            check_deadline(deadline)?;
+            Self::record_snapshot_verification(
+                &mut report,
+                self.verify_snapshot_entry(entry, deadline)?,
+            )?;
+        }
+        Ok(ReconcileShardsReport { report, next })
+    }
+
     /// Reconcile finalized files with a sorted, unique expected hash list.
     ///
     /// Hold the writer lock for the complete scan and hash verification.
@@ -329,6 +493,165 @@ impl LocalArtifactStore {
             Ok(_) => Ok(SnapshotVerification::Corrupt),
         }
     }
+
+    fn shard_entry_size(&self, path: &std::path::Path) -> Result<u64, StoreError> {
+        let metadata = fs::symlink_metadata(path)?;
+        if !metadata.is_file() || metadata.permissions().mode() & 0o077 != 0 {
+            return Err(StoreError::Integrity);
+        }
+        Ok(metadata.len())
+    }
+
+    fn snapshot_shard(
+        &self,
+        expected: &[Artifact],
+        shard: u8,
+        deadline: Instant,
+    ) -> Result<ShardSnapshot, StoreError> {
+        let name = format!("{shard:02x}");
+        let path = self.root.join(&name);
+        let expected_start = expected.partition_point(|item| item.sha256[0] < shard);
+        let expected_end = expected.partition_point(|item| item.sha256[0] <= shard);
+        let expected = &expected[expected_start..expected_end];
+        let directory = match Self::open_shard(&path) {
+            Ok(directory) => directory,
+            Err(StoreError::Io(error)) if error.kind() == io::ErrorKind::NotFound => {
+                return Ok(ShardSnapshot {
+                    report: ReconciliationReport {
+                        missing_expected: expected.len(),
+                        ..ReconciliationReport::default()
+                    },
+                    ..ShardSnapshot::default()
+                });
+            }
+            Err(error) => return Err(error),
+        };
+        let mut result = ShardSnapshot {
+            report: ReconciliationReport {
+                missing_expected: expected.len(),
+                ..ReconciliationReport::default()
+            },
+            usage: StoreUsage {
+                entries: 1,
+                ..StoreUsage::default()
+            },
+            snapshot: Vec::new(),
+        };
+        for blob in fs::read_dir(path)? {
+            check_deadline(deadline)?;
+            let blob = blob?;
+            result.usage.entries = result
+                .usage
+                .entries
+                .checked_add(1)
+                .ok_or(StoreError::Budget)?;
+            let blob_name = blob.file_name();
+            let blob_name = blob_name.to_str().ok_or(StoreError::Integrity)?;
+            if !super::is_lower_hex(blob_name, 64) || !blob_name.starts_with(&name) {
+                return Err(StoreError::Integrity);
+            }
+            let size = self.shard_entry_size(&blob.path())?;
+            result.usage.payload_bytes = result
+                .usage
+                .payload_bytes
+                .checked_add(size)
+                .ok_or(StoreError::Budget)?;
+            let hash = parse_hash(blob_name)?;
+            match expected.binary_search_by_key(&hash, |item| item.sha256) {
+                Ok(index) => {
+                    result.report.missing_expected = result
+                        .report
+                        .missing_expected
+                        .checked_sub(1)
+                        .ok_or(StoreError::Budget)?;
+                    if expected[index].size_bytes != size {
+                        result.report.size_mismatches = result
+                            .report
+                            .size_mismatches
+                            .checked_add(1)
+                            .ok_or(StoreError::Budget)?;
+                    }
+                }
+                Err(_) => {
+                    result.report.unlisted_blobs = result
+                        .report
+                        .unlisted_blobs
+                        .checked_add(1)
+                        .ok_or(StoreError::Budget)?;
+                }
+            }
+            result.report.verification_bytes = result
+                .report
+                .verification_bytes
+                .checked_add(size)
+                .ok_or(StoreError::Budget)?;
+            let metadata = fs::symlink_metadata(blob.path())?;
+            result.snapshot.push(SnapshotEntry {
+                name: blob_name.to_owned(),
+                size,
+                device: metadata.dev(),
+                inode: metadata.ino(),
+            });
+        }
+        drop(directory);
+        Ok(result)
+    }
+
+    fn add_usage(target: &mut StoreUsage, added: StoreUsage) -> Result<(), StoreError> {
+        target.payload_bytes = target
+            .payload_bytes
+            .checked_add(added.payload_bytes)
+            .ok_or(StoreError::Budget)?;
+        target.entries = target
+            .entries
+            .checked_add(added.entries)
+            .ok_or(StoreError::Budget)?;
+        Ok(())
+    }
+
+    fn add_report(
+        target: &mut ReconciliationReport,
+        added: ReconciliationReport,
+    ) -> Result<(), StoreError> {
+        target.missing_expected = target
+            .missing_expected
+            .checked_add(added.missing_expected)
+            .ok_or(StoreError::Budget)?;
+        target.unlisted_blobs = target
+            .unlisted_blobs
+            .checked_add(added.unlisted_blobs)
+            .ok_or(StoreError::Budget)?;
+        target.size_mismatches = target
+            .size_mismatches
+            .checked_add(added.size_mismatches)
+            .ok_or(StoreError::Budget)?;
+        target.verification_bytes = target
+            .verification_bytes
+            .checked_add(added.verification_bytes)
+            .ok_or(StoreError::Budget)?;
+        Ok(())
+    }
+
+    fn record_snapshot_verification(
+        report: &mut ReconciliationReport,
+        verification: SnapshotVerification,
+    ) -> Result<(), StoreError> {
+        let counter = match verification {
+            SnapshotVerification::Verified => &mut report.verified_blobs,
+            SnapshotVerification::Corrupt => &mut report.corrupt_blobs,
+            SnapshotVerification::Vanished => &mut report.vanished_blobs,
+            SnapshotVerification::Replaced => &mut report.replaced_blobs,
+        };
+        *counter = counter.checked_add(1).ok_or(StoreError::Budget)?;
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct ShardSnapshot {
+    report: ReconciliationReport,
+    usage: StoreUsage,
+    snapshot: Vec<SnapshotEntry>,
 }
 
 /// Inodes can be reused after unlink, so this is sound only while the original
@@ -419,6 +742,8 @@ mod tests {
         time::{Duration, Instant},
     };
 
+    use sha2::{Digest as _, Sha256};
+
     use super::{super::StoreLimits, *};
 
     fn store(root: &std::path::Path) -> LocalArtifactStore {
@@ -431,6 +756,283 @@ mod tests {
             },
         )
         .unwrap()
+    }
+
+    fn put_in_shard(store: &LocalArtifactStore, shard: u8) -> Artifact {
+        put_in_shard_with_tag(store, shard, "")
+    }
+
+    fn put_in_shard_with_tag(store: &LocalArtifactStore, shard: u8, tag: &str) -> Artifact {
+        for attempt in 0_u64..100_000 {
+            let bytes = format!("resumable-{tag}-{shard:02x}-{attempt}").into_bytes();
+            let digest: [u8; 32] = Sha256::digest(&bytes).into();
+            if digest[0] == shard {
+                return store.put(bytes.as_slice()).unwrap();
+            }
+        }
+        panic!("could not create test artifact for shard");
+    }
+
+    fn add_reports(total: &mut ReconciliationReport, report: ReconciliationReport) {
+        total.missing_expected += report.missing_expected;
+        total.unlisted_blobs += report.unlisted_blobs;
+        total.verified_blobs += report.verified_blobs;
+        total.corrupt_blobs += report.corrupt_blobs;
+        total.vanished_blobs += report.vanished_blobs;
+        total.replaced_blobs += report.replaced_blobs;
+        total.size_mismatches += report.size_mismatches;
+        total.stage_files += report.stage_files;
+        total.stage_bytes += report.stage_bytes;
+        total.verification_bytes += report.verification_bytes;
+        total.usage.payload_bytes += report.usage.payload_bytes;
+        total.usage.entries += report.usage.entries;
+        total.snapshot.payload_bytes += report.snapshot.payload_bytes;
+        total.snapshot.entries += report.snapshot.entries;
+    }
+
+    #[test]
+    fn resumable_shards_are_deterministic_and_sum_to_a_snapshot_pass() {
+        let _gate = test_gate::serialize();
+        let fixture = super::super::test_support::Fixture::new();
+        let writer = store(&fixture.0);
+        let mut expected = [0x10, 0x40, 0x80, 0xc0]
+            .into_iter()
+            .map(|shard| put_in_shard(&writer, shard))
+            .collect::<Vec<_>>();
+        expected.sort_by_key(|artifact| artifact.sha256);
+        let budget = expected
+            .iter()
+            .map(|artifact| artifact.size_bytes)
+            .max()
+            .unwrap();
+        let full = writer
+            .reconcile_snapshot_until(
+                &expected,
+                expected.len(),
+                u64::MAX,
+                Instant::now() + Duration::from_secs(5),
+            )
+            .unwrap();
+
+        let mut total = ReconciliationReport::default();
+        let mut cursor = None;
+        let mut cursors = Vec::new();
+        let mut calls = 0;
+        loop {
+            let result = writer
+                .reconcile_shards_until(
+                    &expected,
+                    cursor,
+                    budget,
+                    expected.len(),
+                    Instant::now() + Duration::from_secs(5),
+                )
+                .unwrap();
+            calls += 1;
+            add_reports(&mut total, result.report);
+            match result.next {
+                Some(next) => {
+                    cursors.push(next.next_shard());
+                    cursor = Some(next);
+                }
+                None => break,
+            }
+        }
+        assert!(calls >= 3);
+        assert!(cursors.windows(2).all(|pair| pair[0] < pair[1]));
+        assert_eq!(total, full);
+    }
+
+    #[test]
+    fn resumable_shards_count_expected_in_absent_shards_across_calls() {
+        let _gate = test_gate::serialize();
+        let fixture = super::super::test_support::Fixture::new();
+        let writer = store(&fixture.0);
+        let first = put_in_shard(&writer, 0x20);
+        let second = put_in_shard(&writer, 0x80);
+        let mut expected = vec![
+            first,
+            second,
+            Artifact {
+                sha256: [0x00; 32],
+                size_bytes: 1,
+            },
+            Artifact {
+                sha256: [0x40; 32],
+                size_bytes: 1,
+            },
+            Artifact {
+                sha256: [0xff; 32],
+                size_bytes: 1,
+            },
+        ];
+        expected.sort_by_key(|artifact| artifact.sha256);
+        let full = writer
+            .reconcile_snapshot_until(
+                &expected,
+                expected.len(),
+                u64::MAX,
+                Instant::now() + Duration::from_secs(5),
+            )
+            .unwrap();
+
+        let mut total = ReconciliationReport::default();
+        let mut cursor = None;
+        let mut calls = 0;
+        let budget = first.size_bytes.max(second.size_bytes);
+        loop {
+            let result = writer
+                .reconcile_shards_until(
+                    &expected,
+                    cursor,
+                    budget,
+                    expected.len(),
+                    Instant::now() + Duration::from_secs(5),
+                )
+                .unwrap();
+            calls += 1;
+            add_reports(&mut total, result.report);
+            match result.next {
+                Some(next) => cursor = Some(next),
+                None => break,
+            }
+        }
+        assert!(calls >= 2);
+        assert_eq!(total.missing_expected, full.missing_expected);
+        assert_eq!(total, full);
+    }
+
+    #[test]
+    fn resumable_shards_apply_budgets_to_first_and_later_shards() {
+        let _gate = test_gate::serialize();
+        let fixture = super::super::test_support::Fixture::new();
+        let writer = store(&fixture.0);
+        let receipt = put_in_shard(&writer, 0);
+        assert!(matches!(
+            writer.reconcile_shards_until(
+                &[receipt],
+                None,
+                receipt.size_bytes - 1,
+                1,
+                Instant::now() + Duration::from_secs(5),
+            ),
+            Err(StoreError::Budget)
+        ));
+        assert!(matches!(
+            writer.reconcile_shards_until(
+                &[receipt],
+                None,
+                receipt.size_bytes,
+                0,
+                Instant::now() + Duration::from_secs(5),
+            ),
+            Err(StoreError::Budget)
+        ));
+        assert_eq!(
+            writer
+                .reconcile_shards_until(
+                    &[receipt],
+                    None,
+                    receipt.size_bytes,
+                    1,
+                    Instant::now() + Duration::from_secs(5),
+                )
+                .unwrap()
+                .next,
+            None
+        );
+
+        let later_fixture = super::super::test_support::Fixture::new();
+        let later = store(&later_fixture.0);
+        let first = put_in_shard(&later, 0x20);
+        let second = put_in_shard(&later, 0x80);
+        let mut expected = vec![first, second];
+        expected.sort_by_key(|artifact| artifact.sha256);
+        let byte_limited = later
+            .reconcile_shards_until(
+                &expected,
+                None,
+                first.size_bytes + second.size_bytes - 1,
+                2,
+                Instant::now() + Duration::from_secs(5),
+            )
+            .unwrap();
+        assert_eq!(byte_limited.next.unwrap().next_shard(), second.sha256[0]);
+        let entry_limited = later
+            .reconcile_shards_until(
+                &expected,
+                None,
+                u64::MAX,
+                1,
+                Instant::now() + Duration::from_secs(5),
+            )
+            .unwrap();
+        assert_eq!(entry_limited.next.unwrap().next_shard(), second.sha256[0]);
+
+        let empty = super::super::test_support::Fixture::new();
+        assert_eq!(
+            store(&empty.0)
+                .reconcile_shards_until(&[], None, 0, 0, Instant::now() + Duration::from_secs(5))
+                .unwrap()
+                .next,
+            None
+        );
+    }
+
+    #[test]
+    fn resumable_shards_observe_deadlines_and_processed_shards_are_not_revisited() {
+        let _gate = test_gate::serialize();
+        let fixture = super::super::test_support::Fixture::new();
+        let writer = store(&fixture.0);
+        let first = put_in_shard(&writer, 0x20);
+        let second = put_in_shard(&writer, 0x80);
+        let mut expected = vec![first, second];
+        expected.sort_by_key(|artifact| artifact.sha256);
+        assert!(matches!(
+            writer.reconcile_shards_until(&expected, None, u64::MAX, 2, Instant::now()),
+            Err(StoreError::Deadline)
+        ));
+
+        let first_call = writer
+            .reconcile_shards_until(
+                &expected,
+                None,
+                first.size_bytes,
+                2,
+                Instant::now() + Duration::from_secs(5),
+            )
+            .unwrap();
+        let next = first_call.next.unwrap();
+        let added_to_processed_shard = put_in_shard_with_tag(&writer, first.sha256[0], "added");
+        let resumed = writer
+            .reconcile_shards_until(
+                &expected,
+                Some(next),
+                u64::MAX,
+                2,
+                Instant::now() + Duration::from_secs(5),
+            )
+            .unwrap();
+        assert_eq!(resumed.next, None);
+        assert_eq!(resumed.report.unlisted_blobs, 0);
+        assert_ne!(added_to_processed_shard.sha256, first.sha256);
+
+        let lock = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(fixture.0.join(".capacity-lock"))
+            .unwrap();
+        lock.lock().unwrap();
+        assert!(matches!(
+            writer.reconcile_shards_until(
+                &expected,
+                None,
+                u64::MAX,
+                2,
+                Instant::now() + Duration::from_millis(30),
+            ),
+            Err(StoreError::Deadline)
+        ));
     }
 
     #[test]

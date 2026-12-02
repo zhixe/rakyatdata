@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Added deterministic, resumable local-artifact reconciliation by ascending
+  hash shard. Each bounded call returns a typed continuation cursor and never
+  represents an incomplete pass as complete; per-call results can be summed
+  across a pass. Both whole-shard bounds resume before a later non-fitting
+  shard and reject a non-fitting first shard. Earlier shards are not
+  revalidated if the store changes between calls, so a multi-call pass is not
+  an atomic inventory snapshot.
+
 - Added bounded snapshot-based local artifact reconciliation. Inventory metadata is captured under the writer lock, then immutable blob verification occurs after releasing it; concurrent additions are excluded from the report, and vanished or replaced snapshot entries remain distinct from corruption. No cleanup, publication, or live source activation.
 
 - Draft Phase 0 research, data registry, architecture and delivery gates. No runtime or release yet.
