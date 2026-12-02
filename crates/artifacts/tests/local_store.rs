@@ -1065,9 +1065,15 @@ fn spool_retains_interrupted_input_and_rejects_invalid_inventory() {
     let fixture = Fixture::new();
     let spool = transfer_spool(&fixture.0, 12, 4);
     let deadline = Instant::now() + Duration::from_secs(10);
-    let failure = std::io::repeat(0)
-        .take(2)
-        .chain(FailingReader);
+    struct InterruptedInput;
+
+    impl Read for InterruptedInput {
+        fn read(&mut self, _buffer: &mut [u8]) -> io::Result<usize> {
+            Err(io::Error::other("simulated transfer failure"))
+        }
+    }
+
+    let failure = io::repeat(0).take(2).chain(InterruptedInput);
     assert!(matches!(
         spool.prepare_until(failure, deadline),
         Err(StoreError::Io(_))
