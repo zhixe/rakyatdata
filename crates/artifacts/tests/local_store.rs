@@ -893,7 +893,12 @@ fn launcher_accepts_only_expected_receipt_and_preserves_finalized_bytes() {
     assert!(store.open_verified(expected).is_ok());
     assert_eq!(
         launcher
-            .store_until(fs::File::open(&source).unwrap(), expected, deadline, cleanup)
+            .store_until(
+                fs::File::open(&source).unwrap(),
+                expected,
+                deadline,
+                cleanup
+            )
             .unwrap(),
         expected
     );
@@ -914,7 +919,12 @@ fn launcher_classifies_budget_integrity_and_invalid_input() {
     let launcher = worker_launcher(&fixture.0, 2);
 
     assert!(matches!(
-        launcher.store_until(fs::File::open(&source).unwrap(), expected, deadline, cleanup),
+        launcher.store_until(
+            fs::File::open(&source).unwrap(),
+            expected,
+            deadline,
+            cleanup
+        ),
         Err(LaunchError::Worker(WorkerFailure::Budget))
     ));
     assert_eq!(fixture.count(), 0);
@@ -934,7 +944,12 @@ fn launcher_classifies_budget_integrity_and_invalid_input() {
 
     fs::write(fixture.0.join("unexpected"), b"retain").unwrap();
     assert!(matches!(
-        launcher.store_until(fs::File::open(&source).unwrap(), expected, deadline, cleanup),
+        launcher.store_until(
+            fs::File::open(&source).unwrap(),
+            expected,
+            deadline,
+            cleanup
+        ),
         Err(LaunchError::Worker(WorkerFailure::Integrity))
     ));
     assert_eq!(fs::read(fixture.0.join("unexpected")).unwrap(), b"retain");
