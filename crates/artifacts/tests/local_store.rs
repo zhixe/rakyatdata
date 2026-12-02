@@ -783,7 +783,7 @@ fn run_artifact_worker(
 ) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_artifact-worker"))
         .arg(root)
-        .args([limit, "1024", "128"])
+        .args([limit, "1024", "128", "10000"])
         .stdin(fs::File::open(source).unwrap())
         .output()
         .unwrap()
@@ -833,11 +833,179 @@ fn artifact_worker_rejects_bad_limits_and_oversized_input_without_receipt() {
 
     for limit in ["+2", "-1", "18446744073709551616", "", "2"] {
         let output = run_artifact_worker(&fixture.0, &source, limit);
-        assert!(!output.status.success());
+        assert_eq!(output.status.code(), Some(if limit == "2" { 2 } else { 1 }));
         assert!(output.stdout.is_empty());
         assert_eq!(output.stderr, b"artifact worker failed\n");
         assert_eq!(fixture.count(), 0);
     }
     assert_eq!(store.usage().unwrap(), StoreUsage::default());
     assert_eq!(fs::read(source).unwrap(), b"abc");
+}
+
+fn worker_expected() -> Artifact {
+    use sha2::{Digest as _, Sha256};
+
+    let mut sha256 = [0; 32];
+    sha256.copy_from_slice(&Sha256::digest(b"abc"));
+    Artifact {
+        sha256,
+        size_bytes: 3,
+    }
+}
+
+fn worker_launcher(
+    root: &std::path::Path,
+    limit: u64,
+) -> rakyatdata_artifacts::launcher::WorkerLauncher<'_> {
+    rakyatdata_artifacts::launcher::WorkerLauncher {
+        executable: std::path::Path::new(env!("CARGO_BIN_EXE_artifact-worker")),
+        root,
+        limits: StoreLimits {
+            max_artifact_bytes: limit,
+            max_store_bytes: 1024,
+            max_entries: 128,
+        },
+    }
+}
+
+#[test]
+fn launcher_accepts_only_expected_receipt_and_preserves_finalized_bytes() {
+    use rakyatdata_artifacts::launcher::LaunchError;
+
+    let input = Fixture::new();
+    let source = input.0.join("input");
+    fs::write(&source, b"abc").unwrap();
+    let fixture = Fixture::new();
+    let expected = worker_expected();
+    let launcher = worker_launcher(&fixture.0, 3);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let cleanup = deadline + Duration::from_secs(5);
+
+    let wrong = Artifact {
+        sha256: [0; 32],
+        ..expected
+    };
+    assert!(matches!(
+        launcher.store_until(fs::File::open(&source).unwrap(), wrong, deadline, cleanup),
+        Err(LaunchError::Receipt)
+    ));
+    let store = fixture.store(3);
+    assert!(store.open_verified(expected).is_ok());
+    assert_eq!(
+        launcher
+            .store_until(
+                fs::File::open(&source).unwrap(),
+                expected,
+                deadline,
+                cleanup
+            )
+            .unwrap(),
+        expected
+    );
+    fixture.assert_single_blob(expected);
+}
+
+#[test]
+fn launcher_classifies_budget_integrity_and_invalid_input() {
+    use rakyatdata_artifacts::launcher::{LaunchError, WorkerFailure};
+
+    let input = Fixture::new();
+    let source = input.0.join("input");
+    fs::write(&source, b"abc").unwrap();
+    let fixture = Fixture::new();
+    let expected = worker_expected();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let cleanup = deadline + Duration::from_secs(5);
+    let launcher = worker_launcher(&fixture.0, 2);
+
+    assert!(matches!(
+        launcher.store_until(
+            fs::File::open(&source).unwrap(),
+            expected,
+            deadline,
+            cleanup
+        ),
+        Err(LaunchError::Worker(WorkerFailure::Budget))
+    ));
+    assert_eq!(fixture.count(), 0);
+    let wrong_length = Artifact {
+        size_bytes: 2,
+        ..expected
+    };
+    assert!(matches!(
+        launcher.store_until(
+            fs::File::open(&source).unwrap(),
+            wrong_length,
+            deadline,
+            cleanup
+        ),
+        Err(LaunchError::InvalidInput)
+    ));
+
+    fs::write(fixture.0.join("unexpected"), b"retain").unwrap();
+    assert!(matches!(
+        launcher.store_until(
+            fs::File::open(&source).unwrap(),
+            expected,
+            deadline,
+            cleanup
+        ),
+        Err(LaunchError::Worker(WorkerFailure::Integrity))
+    ));
+    assert_eq!(fs::read(fixture.0.join("unexpected")).unwrap(), b"retain");
+}
+
+#[test]
+fn launcher_rejects_expired_and_lock_blocked_operations() {
+    use rakyatdata_artifacts::launcher::{LaunchError, WorkerFailure};
+
+    let input = Fixture::new();
+    let source = input.0.join("input");
+    fs::write(&source, b"abc").unwrap();
+    let fixture = Fixture::new();
+    let store = fixture.store(3);
+    let expected = worker_expected();
+    let launcher = worker_launcher(&fixture.0, 3);
+    let expired = Instant::now();
+    assert!(matches!(
+        launcher.store_until(fs::File::open(&source).unwrap(), expected, expired, expired),
+        Err(LaunchError::Deadline)
+    ));
+    assert_eq!(fs::read_dir(&fixture.0).unwrap().count(), 0);
+
+    let _ = store.usage().unwrap();
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(fixture.0.join(".capacity-lock"))
+        .unwrap();
+    lock.lock().unwrap();
+    let deadline = Instant::now() + Duration::from_millis(200);
+    let result = launcher.store_until(
+        fs::File::open(&source).unwrap(),
+        expected,
+        deadline,
+        deadline + Duration::from_secs(5),
+    );
+    drop(lock);
+    assert!(matches!(
+        result,
+        Err(LaunchError::Deadline | LaunchError::Worker(WorkerFailure::Deadline))
+    ));
+    assert_eq!(store.usage().unwrap(), StoreUsage::default());
+}
+
+#[test]
+fn worker_zero_budget_returns_deadline_exit_without_storage_changes() {
+    let fixture = Fixture::new();
+    let output = Command::new(env!("CARGO_BIN_EXE_artifact-worker"))
+        .arg(&fixture.0)
+        .args(["3", "1024", "128", "0"])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(3));
+    assert!(output.stdout.is_empty());
+    assert_eq!(output.stderr, b"artifact worker failed\n");
+    assert_eq!(fs::read_dir(&fixture.0).unwrap().count(), 0);
 }

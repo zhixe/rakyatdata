@@ -54,3 +54,5 @@
 - Added direct-child process supervision with monotonic execution and cleanup deadlines, explicit unreaped-worker outcome and synthetic blocked-writer regression. No production worker or receipt transport; Rust execution and review pending CI.
 
 - Added a private DEV storage-worker executable and fixed-length versioned receipt comparison against expected identity. Three new regression tests pending CI. Process-group termination, bounded receipt collection and supervised launcher remain gated.
+
+- Added a trusted childless worker launcher with parent deadlines, relative worker budget, distinct redacted exit codes and bounded exact receipt validation. Four new regression tests pending CI. No source activation or publication integration.
