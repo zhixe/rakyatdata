@@ -1319,3 +1319,23 @@ fn spool_launch_rejects_nested_roots_in_both_directions() {
         Err(LaunchError::InvalidInput)
     ));
 }
+
+#[test]
+fn spool_launch_rejects_symlink_destination_root() {
+    use rakyatdata_artifacts::launcher::LaunchError;
+
+    let fixture = Fixture::new();
+    let destination = Fixture::new();
+    let outside = Fixture::new();
+    let link = outside.0.join("link");
+    symlink(&destination.0, &link).unwrap();
+    let spool = transfer_spool(&fixture.0, 12, 4);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let cleanup = deadline + Duration::from_secs(5);
+    let prepared = spool.prepare_until(&b"abc"[..], deadline).unwrap();
+    assert!(matches!(
+        prepared.launch_until(&worker_launcher(&link, 3), deadline, cleanup),
+        Err(LaunchError::InvalidInput)
+    ));
+    assert_eq!(fs::read_dir(&destination.0).unwrap().count(), 0);
+}

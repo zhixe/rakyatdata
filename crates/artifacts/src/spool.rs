@@ -114,7 +114,9 @@ impl TransferSpool {
             return Err(StoreError::Integrity);
         }
         check_deadline(deadline)?;
-        File::open(&self.store.root)?.sync_all()?;
+        let directory = File::open(&self.store.root)?;
+        check_deadline(deadline)?;
+        directory.sync_all()?;
         check_deadline(deadline)?;
         Ok(PreparedSpool {
             spool: self,
@@ -166,7 +168,13 @@ impl<'a> PreparedSpool<'a> {
         if !launcher.root.is_absolute() {
             return Err(LaunchError::InvalidInput);
         }
-        let root = launcher.root.canonicalize()?;
+        // Apply the store's own root rules (no symlink, private) to the
+        // destination before resolving it, then use its canonical path.
+        let root = match LocalArtifactStore::new(launcher.root, launcher.limits) {
+            Ok(destination) => destination.root,
+            Err(StoreError::Io(error)) => return Err(error.into()),
+            Err(_) => return Err(LaunchError::InvalidInput),
+        };
         let spool_root = &self.spool.store.root;
         if root.starts_with(spool_root) || spool_root.starts_with(&root) {
             return Err(LaunchError::InvalidInput);
