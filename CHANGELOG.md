@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Added the synthetic DEV E4 ordered event outbox reader, bounded core port,
+  column-restricted reader role, shared-nothing per-call snapshot reads with a
+  retention watermark check, offline query metadata and a PostgreSQL 18
+  integration scenario.
+
 - Added the synthetic DEV E3 job lease: core claim/renew/retry port with pure
   validation, checked PostgreSQL adapter (SKIP LOCKED claim with expired-lease
   reclaim and fence increment, fenced renewal, idempotent retry release),

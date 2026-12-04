@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT last_sequence, pruned_through\n               FROM rakyatdata.event_counter\n               WHERE singleton_id = 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "last_sequence",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.event_counter",
+            "name": "last_sequence"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "pruned_through",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.event_counter",
+            "name": "pruned_through"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "df6f42fca4c6819d7ebd5bca2bc59ff15341fd0235c1857204e2d94c9bcc1bc0"
+}

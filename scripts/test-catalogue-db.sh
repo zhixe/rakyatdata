@@ -153,10 +153,30 @@ grep -F 'job lease capability role must not inherit other roles' "$scratch/lease
 "${psql[@]}" -c 'GRANT rakyatdata_job_lease TO job_leaser'
 "${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/job-lease.sql"
 "${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/job-lease.sql"
+# Event reader capability guards and idempotent provisioning.
+if "${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/event-reader.sql"; then
+    echo "Missing event capability unexpectedly accepted" >&2; exit 1
+fi
+"${psql[@]}" -c 'CREATE ROLE rakyatdata_event_read LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'
+if "${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/event-reader.sql"; then
+    echo "Unsafe event capability unexpectedly accepted" >&2; exit 1
+fi
+"${psql[@]}" -c 'DROP ROLE rakyatdata_event_read'
+"${psql[@]}" -c 'CREATE ROLE rakyatdata_event_read NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'
+"${psql[@]}" -c 'GRANT catalogue_owner TO rakyatdata_event_read WITH INHERIT TRUE, SET FALSE, ADMIN FALSE'
+if "${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/event-reader.sql" >"$scratch/event-membership-negative.log" 2>&1; then
+    echo "Event capability parent membership unexpectedly accepted" >&2; exit 1
+fi
+grep -F 'event reader capability role must not inherit other roles' "$scratch/event-membership-negative.log"
+"${psql[@]}" -c 'REVOKE catalogue_owner FROM rakyatdata_event_read'
+"${psql[@]}" -c 'CREATE ROLE event_reader LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT NOREPLICATION NOBYPASSRLS'
+"${psql[@]}" -c 'GRANT rakyatdata_event_read TO event_reader'
+"${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/event-reader.sql"
+"${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/event-reader.sql"
 # PostgreSQL checks table privileges while describing statements, so query
 # preparation uses a disposable login holding exactly the two capabilities.
 "${psql[@]}" -c 'CREATE ROLE sqlx_describe LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT NOREPLICATION NOBYPASSRLS'
-"${psql[@]}" -c 'GRANT rakyatdata_catalogue_read, rakyatdata_publication_write, rakyatdata_job_lease TO sqlx_describe'
+"${psql[@]}" -c 'GRANT rakyatdata_catalogue_read, rakyatdata_publication_write, rakyatdata_job_lease, rakyatdata_event_read TO sqlx_describe'
 # Only the disposable cluster receives synthetic data.
 "${psql[@]}" -f "$root/tests/database/sqlx-catalogue.sql"
 "${psql[@]}" -f "$root/tests/database/sqlx-publication.sql"
@@ -174,6 +194,8 @@ cargo test --locked --offline -p rakyatdata-metadata --test catalogue -- --ignor
 cargo test --locked --offline -p rakyatdata-metadata --test publication -- --ignored --test-threads=1
 "${psql[@]}" -f "$root/tests/database/sqlx-job-lease.sql"
 cargo test --locked --offline -p rakyatdata-metadata --test job_lease -- --ignored --test-threads=1
+"${psql[@]}" -f "$root/tests/database/sqlx-event-outbox.sql"
+cargo test --locked --offline -p rakyatdata-metadata --test event_outbox -- --ignored --test-threads=1
 
 # Ensure online preparation and locked tests do not modify reviewed artifacts.
 git diff --exit-code -- Cargo.lock .sqlx
