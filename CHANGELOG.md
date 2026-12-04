@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Added the synthetic DEV E3 job lease: core claim/renew/retry port with pure
+  validation, checked PostgreSQL adapter (SKIP LOCKED claim with expired-lease
+  reclaim and fence increment, fenced renewal, idempotent retry release),
+  guarded least-privilege job-lease capability role, shared SQLSTATE
+  classification, PostgreSQL 18 integration scenario and offline query metadata.
+
 - Added the synthetic DEV E2 publication transaction: borrowed core request and
   outcome types with pure validation, checked PostgreSQL publish/reject
   transactions, guarded least-privilege publication-writer capability role,

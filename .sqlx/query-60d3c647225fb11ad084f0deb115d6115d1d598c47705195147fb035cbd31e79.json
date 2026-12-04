@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO rakyatdata.ingestion_run (dataset_id, run_id, job_id, attempt, captured_fence, source_config_revision, started_at, outcome)\n            VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp(), 'running')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "60d3c647225fb11ad084f0deb115d6115d1d598c47705195147fb035cbd31e79"
+}
