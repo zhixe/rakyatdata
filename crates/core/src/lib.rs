@@ -5,7 +5,9 @@
 pub mod catalogue;
 pub mod catalogue_discovery;
 pub mod domain;
+pub mod event_outbox;
 pub mod fingerprint;
+pub use event_outbox::{EventBatch, EventReader, EventRecord, MAX_BATCH, ReaderError};
 pub mod job_lease;
 pub use job_lease::{ClaimRequest, ClaimedJob, JobLeaser, LeaseError, RenewRequest, RetryRequest};
 pub mod publication;

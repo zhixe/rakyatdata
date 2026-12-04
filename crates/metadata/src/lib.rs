@@ -10,6 +10,8 @@ use rakyatdata_core::{
 use sqlx::PgPool;
 
 mod db_error;
+pub mod event_outbox;
+pub use event_outbox::PgEventReader;
 pub mod job_lease;
 pub use job_lease::PgJobLeaser;
 pub mod publication;
