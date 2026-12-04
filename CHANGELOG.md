@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Added the synthetic DEV E2 publication transaction: borrowed core request and
+  outcome types with pure validation, checked PostgreSQL publish/reject
+  transactions, guarded least-privilege publication-writer capability role,
+  and a disposable enabled-dataset fixture. SQLx metadata and PostgreSQL 18
+  integration evidence remain required before runtime acceptance.
+
 - Added an append-only synthetic DEV publication metadata migration with
   dataset-scoped constraints, immutable-record triggers, rollback-only SQL
   fixtures, and isolated database-script wiring. No publication transaction,

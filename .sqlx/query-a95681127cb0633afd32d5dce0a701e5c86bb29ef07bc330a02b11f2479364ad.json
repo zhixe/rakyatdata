@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO rakyatdata.schema_version\n                       (dataset_id, schema_fingerprint, schema_algorithm, canonical_schema)\n                   VALUES ($1, $2, $3, $4::text::jsonb)\n                   ON CONFLICT (dataset_id, schema_fingerprint) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a95681127cb0633afd32d5dce0a701e5c86bb29ef07bc330a02b11f2479364ad"
+}

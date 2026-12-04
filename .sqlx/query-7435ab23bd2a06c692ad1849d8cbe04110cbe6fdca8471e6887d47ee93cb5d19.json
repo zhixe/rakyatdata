@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO rakyatdata.current_version\n                           (dataset_id, version_id, generation, updated_at)\n                       VALUES ($1, $2, 1, clock_timestamp())\n                       ON CONFLICT (dataset_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7435ab23bd2a06c692ad1849d8cbe04110cbe6fdca8471e6887d47ee93cb5d19"
+}

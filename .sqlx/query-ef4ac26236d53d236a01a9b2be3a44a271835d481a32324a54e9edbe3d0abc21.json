@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT version_id\n                   FROM rakyatdata.quality_report\n                   WHERE dataset_id = $1 AND run_id = $2 AND status = 'passed'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "version_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.quality_report",
+            "name": "version_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "ef4ac26236d53d236a01a9b2be3a44a271835d481a32324a54e9edbe3d0abc21"
+}

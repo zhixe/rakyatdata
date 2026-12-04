@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE rakyatdata.ingestion_job\n               SET state = 'succeeded', lease_owner = NULL, lease_until = NULL\n               WHERE dataset_id = $1 AND job_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7647679cb2b6d76bb59e69439c94c6f839c55af02a2dfacef543b5d21937ac22"
+}

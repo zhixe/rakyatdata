@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO rakyatdata.dataset_version\n                       (dataset_id, version_id, schema_fingerprint, source_attribution,\n                        source_license, transform_revision, first_retrieved_at,\n                        first_source_published_at, published_at, canonical_identity_preimage,\n                        first_publication_manifest, snapshot_fingerprint, fingerprint_algorithm)\n                   VALUES ($1, $2, $3, $4, $5, $6,\n                           timestamptz 'epoch' + $7::bigint * interval '1 microsecond',\n                           CASE WHEN $8::bigint IS NULL THEN NULL\n                                ELSE timestamptz 'epoch' + $8::bigint * interval '1 microsecond' END,\n                           clock_timestamp(), $9::text::jsonb, $10::text::jsonb, $11,\n                           'rakyatdata.snapshot.v1')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Bytea",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f4c900bf7a774ae03efdd286c08a6bfc710dcb11b6bbca0bc71d0c645c0caa74"
+}

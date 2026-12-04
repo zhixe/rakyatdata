@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT config_revision\n           FROM rakyatdata.source\n           WHERE dataset_id = $1 AND source_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "config_revision",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.source",
+            "name": "config_revision"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "487e14ca8569d864ede27d71089df5e823c0192046dca3c3b3786e9f556114cf"
+}
