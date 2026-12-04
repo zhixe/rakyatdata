@@ -9,6 +9,9 @@ use rakyatdata_core::{
 };
 use sqlx::PgPool;
 
+mod db_error;
+pub mod job_lease;
+pub use job_lease::PgJobLeaser;
 pub mod publication;
 pub use publication::PgPublisher;
 

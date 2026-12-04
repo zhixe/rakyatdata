@@ -6,6 +6,8 @@ pub mod catalogue;
 pub mod catalogue_discovery;
 pub mod domain;
 pub mod fingerprint;
+pub mod job_lease;
+pub use job_lease::{ClaimRequest, ClaimedJob, JobLeaser, LeaseError, RenewRequest, RetryRequest};
 pub mod publication;
 
 // I-JSON excludes Unicode noncharacters; keep validation consistent.

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE rakyatdata.ingestion_job j\n            SET lease_until = clock_timestamp() + $7::bigint * interval '1 microsecond'\n            WHERE j.dataset_id = $1 AND j.job_id = $2 AND j.state = 'leased'\n              AND j.fence = $5 AND j.lease_owner = $6 AND j.lease_until > clock_timestamp()\n              AND EXISTS (SELECT 1\n                          FROM rakyatdata.ingestion_run r\n                          WHERE r.dataset_id = $1 AND r.job_id = $2 AND r.run_id = $3\n                            AND r.attempt = $4 AND r.captured_fence = $5 AND r.outcome = 'running')\n            RETURNING (extract(epoch FROM j.lease_until) * 1000000)::bigint AS \"lease_until_micros!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "lease_until_micros!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "235300d5635c39644ed6561840ef49d6d992c82d5e442776774c367952d459a9"
+}

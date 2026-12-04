@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE rakyatdata.ingestion_run\n            SET outcome = 'failed', error_code = $3, ended_at = clock_timestamp()\n            WHERE dataset_id = $1 AND run_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f1403d30db9f8bfc1a35c76b75a117a7af11f8f559995f80a96833e9dbcbf8a2"
+}

@@ -21,19 +21,13 @@ impl PgPublisher {
     }
 }
 
-fn classify(code: Option<&str>) -> PublicationError {
-    match code {
-        Some("23514" | "22P02" | "22023" | "23503") => PublicationError::InvalidRequest,
-        Some("40001" | "40P01") => PublicationError::Retryable,
-        Some("23505") => PublicationError::Conflict,
-        _ => PublicationError::Unavailable,
-    }
-}
-
 fn map_db(error: sqlx::Error) -> PublicationError {
-    match error.as_database_error().and_then(|error| error.code()) {
-        Some(code) => classify(Some(&code)),
-        None => classify(None),
+    let code = error.as_database_error().and_then(|error| error.code());
+    match crate::db_error::classify(code.as_deref()) {
+        crate::db_error::DbClass::InvalidRequest => PublicationError::InvalidRequest,
+        crate::db_error::DbClass::Retryable => PublicationError::Retryable,
+        crate::db_error::DbClass::Conflict => PublicationError::Conflict,
+        crate::db_error::DbClass::Unavailable => PublicationError::Unavailable,
     }
 }
 
@@ -638,23 +632,5 @@ impl Publisher for PgPublisher {
         tx.commit()
             .await
             .map_err(|_| PublicationError::CommitUnknown)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn classify_sqlstate_is_sanitized_and_complete() {
-        for code in ["23514", "22P02", "22023", "23503"] {
-            assert_eq!(classify(Some(code)), PublicationError::InvalidRequest);
-        }
-        assert_eq!(classify(Some("23505")), PublicationError::Conflict);
-        for code in ["40001", "40P01"] {
-            assert_eq!(classify(Some(code)), PublicationError::Retryable);
-        }
-        assert_eq!(classify(None), PublicationError::Unavailable);
-        assert_eq!(classify(Some("XX000")), PublicationError::Unavailable);
     }
 }

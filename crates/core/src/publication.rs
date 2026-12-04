@@ -277,7 +277,7 @@ pub trait Publisher: Sync {
 fn nonempty(value: &str) -> bool {
     !value.trim().is_empty()
 }
-fn bounded_id(value: &str) -> bool {
+pub(crate) fn bounded_id(value: &str) -> bool {
     nonempty(value) && value.len() <= MAX_ID_BYTES
 }
 fn micros(value: i64) -> bool {
