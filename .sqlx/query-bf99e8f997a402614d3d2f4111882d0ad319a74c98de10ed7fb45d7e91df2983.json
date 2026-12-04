@@ -1,0 +1,101 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT job_id, attempt, captured_fence, outcome, result_version_id,\n                      result_generation, result_event_id\n               FROM rakyatdata.ingestion_run\n               WHERE dataset_id = $1 AND run_id = $2\n               FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "job_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.ingestion_run",
+            "name": "job_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "attempt",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.ingestion_run",
+            "name": "attempt"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "captured_fence",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.ingestion_run",
+            "name": "captured_fence"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "outcome",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.ingestion_run",
+            "name": "outcome"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "result_version_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.ingestion_run",
+            "name": "result_version_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "result_generation",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.ingestion_run",
+            "name": "result_generation"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "result_event_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.ingestion_run",
+            "name": "result_event_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "bf99e8f997a402614d3d2f4111882d0ad319a74c98de10ed7fb45d7e91df2983"
+}

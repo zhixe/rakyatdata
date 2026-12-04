@@ -6,6 +6,7 @@ pub mod catalogue;
 pub mod catalogue_discovery;
 pub mod domain;
 pub mod fingerprint;
+pub mod publication;
 
 // I-JSON excludes Unicode noncharacters; keep validation consistent.
 fn is_noncharacter(ch: char) -> bool {

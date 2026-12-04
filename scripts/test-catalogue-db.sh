@@ -109,12 +109,41 @@ remaining_privileges="$("${psql[@]}" -Atc "SELECT has_schema_privilege('rakyatda
 "${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/catalogue-reader.sql"
 # Reapplication must be harmless.
 "${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/catalogue-reader.sql"
+
+# Publication capability guards mirror the reader capability checks above.
+if "${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/publication-writer.sql"; then
+    echo "Missing publication capability role unexpectedly accepted" >&2
+    exit 1
+fi
+"${psql[@]}" -c 'CREATE ROLE rakyatdata_publication_write LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'
+if "${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/publication-writer.sql"; then
+    echo "Unsafe publication login capability unexpectedly accepted" >&2
+    exit 1
+fi
+"${psql[@]}" -c 'DROP ROLE rakyatdata_publication_write'
+"${psql[@]}" -c 'CREATE ROLE rakyatdata_publication_write NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'
+"${psql[@]}" -c 'GRANT catalogue_owner TO rakyatdata_publication_write WITH INHERIT TRUE, SET FALSE, ADMIN FALSE'
+if "${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/publication-writer.sql" >"$scratch/publication-membership-negative.log" 2>&1; then
+    echo "Publication capability parent membership unexpectedly accepted" >&2
+    exit 1
+fi
+grep -F 'publication capability role must not inherit other roles' "$scratch/publication-membership-negative.log"
+"${psql[@]}" -c 'REVOKE catalogue_owner FROM rakyatdata_publication_write'
+"${psql[@]}" -c 'CREATE ROLE publication_writer LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT NOREPLICATION NOBYPASSRLS'
+"${psql[@]}" -c 'GRANT rakyatdata_publication_write TO publication_writer'
+"${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/publication-writer.sql"
+"${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/publication-writer.sql"
+# PostgreSQL checks table privileges while describing statements, so query
+# preparation uses a disposable login holding exactly the two capabilities.
+"${psql[@]}" -c 'CREATE ROLE sqlx_describe LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT NOREPLICATION NOBYPASSRLS'
+"${psql[@]}" -c 'GRANT rakyatdata_catalogue_read, rakyatdata_publication_write TO sqlx_describe'
 # Only the disposable cluster receives synthetic data.
 "${psql[@]}" -f "$root/tests/database/sqlx-catalogue.sql"
+"${psql[@]}" -f "$root/tests/database/sqlx-publication.sql"
 cd "$root"
 export RAKYATDATA_TEST_SOCKET="$PGHOST"
 # Explicit socket host overrides TCP; trust is confined to the private socket.
-export DATABASE_URL="postgresql://catalogue_reader@localhost/rakyatdata_ci?host=$PGHOST&sslmode=disable"
+export DATABASE_URL="postgresql://sqlx_describe@localhost/rakyatdata_ci?host=$PGHOST&sslmode=disable"
 unset SQLX_OFFLINE_DIR
 export SQLX_OFFLINE=false
 
@@ -122,6 +151,7 @@ cargo sqlx prepare --check --workspace -- --locked --all-targets --all-features
 
 export SQLX_OFFLINE=true
 cargo test --locked --offline -p rakyatdata-metadata --test catalogue -- --ignored
+cargo test --locked --offline -p rakyatdata-metadata --test publication -- --ignored --test-threads=1
 
 # Ensure online preparation and locked tests do not modify reviewed artifacts.
 git diff --exit-code -- Cargo.lock .sqlx

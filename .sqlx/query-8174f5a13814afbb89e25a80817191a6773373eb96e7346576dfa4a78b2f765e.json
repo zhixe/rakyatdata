@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO rakyatdata.event_outbox\n                       (sequence, event_id, dataset_id, version_id, previous_version_id,\n                        generation, changed_at, reason, schema_fingerprint,\n                        logical_manifest_url, payload)\n                   VALUES ($1, $2, $3, $4, $5, $6, statement_timestamp(), 'publication', $7, $8,\n                       jsonb_build_object(\n                           'event_id', $2::text, 'dataset_id', $3::text,\n                           'version_id', $4::text, 'type', 'dataset.current_changed',\n                           'changed_at', to_char(statement_timestamp() AT TIME ZONE 'UTC',\n                               'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),\n                           'previous_version_id', $5::text,\n                           'schema_fingerprint', encode($7, 'hex'),\n                           'manifest_url', $8::text, 'reason', 'publication'))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Bytea",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8174f5a13814afbb89e25a80817191a6773373eb96e7346576dfa4a78b2f765e"
+}

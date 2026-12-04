@@ -9,6 +9,9 @@ use rakyatdata_core::{
 };
 use sqlx::PgPool;
 
+pub mod publication;
+pub use publication::PgPublisher;
+
 /// PostgreSQL implementation of the catalogue read port.
 ///
 /// Uses a caller-provided pool configured for least-privilege read access.
