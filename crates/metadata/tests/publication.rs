@@ -13,7 +13,7 @@ use rakyatdata_core::{
 use rakyatdata_metadata::PgPublisher;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions, PgSslMode};
 
-async fn writer_pool() -> sqlx::PgPool {
+async fn connect_pool(username: &str) -> sqlx::PgPool {
     let socket = std::env::var("RAKYATDATA_TEST_SOCKET").expect("isolated socket required");
     assert!(socket.starts_with("/tmp/rakyatdata-ci."));
     assert!(Path::new(&socket).is_dir());
@@ -26,12 +26,16 @@ async fn writer_pool() -> sqlx::PgPool {
         .connect_with(
             PgConnectOptions::new()
                 .socket(socket)
-                .username("publication_writer")
+                .username(username)
                 .database("rakyatdata_ci")
                 .ssl_mode(PgSslMode::Disable),
         )
         .await
         .unwrap()
+}
+
+async fn writer_pool() -> sqlx::PgPool {
+    connect_pool("publication_writer").await
 }
 
 fn hash(byte: u8) -> [u8; 32] {
@@ -487,6 +491,7 @@ async fn case_07_lease_lost_fence_owner_expiry_and_state() {
     let expected_generation = generation(&pool, "publication_dataset").await;
     for (job, run) in [
         ("wrong-fence", "run-wrong-fence"),
+        ("fence-advanced", "run-fence-advanced"),
         ("wrong-owner", "run-wrong-owner"),
         ("expired", "run-expired"),
         ("not-leased", "run-not-leased"),
@@ -512,6 +517,22 @@ async fn case_07_lease_lost_fence_owner_expiry_and_state() {
             Err(PublicationError::LeaseLost)
         );
         assert_rejected_publish_is_unchanged(&pool, job, run, &before).await;
+        if job == "fence-advanced" {
+            let rejection = RejectionRequest {
+                run: request.run,
+                status: RejectionStatus::Failed,
+                error_code: "synthetic",
+                observation: request.observation,
+                blob: None,
+                quality_checks_json: "{}",
+                checked_at_micros: 1,
+            };
+            assert_eq!(
+                publisher.reject(&rejection).await,
+                Err(PublicationError::LeaseLost)
+            );
+            assert_rejected_publish_is_unchanged(&pool, job, run, &before).await;
+        }
     }
     pool.close().await;
 }
@@ -658,6 +679,39 @@ async fn case_12_reject_failed_quarantined_and_replay() {
         };
         publisher.reject(&rejection).await.unwrap();
         publisher.reject(&rejection).await.unwrap();
+        if job == "reject-failed" {
+            let before = rejection_snapshot(&pool, job).await;
+            let reports = count(&pool, "SELECT count(*) FROM rakyatdata.quality_report").await;
+            let observations =
+                count(&pool, "SELECT count(*) FROM rakyatdata.source_observation").await;
+            let versions = count(&pool, "SELECT count(*) FROM rakyatdata.dataset_version").await;
+            let blobs = count(&pool, "SELECT count(*) FROM rakyatdata.artifact_blob").await;
+            assert_eq!(
+                publisher.publish(&base).await,
+                Err(PublicationError::AlreadyFinalized)
+            );
+            let after = rejection_snapshot(&pool, job).await;
+            assert_eq!(
+                (after.counter, after.outbox, after.job),
+                (before.counter, before.outbox, before.job)
+            );
+            assert_eq!(
+                count(&pool, "SELECT count(*) FROM rakyatdata.quality_report").await,
+                reports
+            );
+            assert_eq!(
+                count(&pool, "SELECT count(*) FROM rakyatdata.source_observation").await,
+                observations
+            );
+            assert_eq!(
+                count(&pool, "SELECT count(*) FROM rakyatdata.dataset_version").await,
+                versions
+            );
+            assert_eq!(
+                count(&pool, "SELECT count(*) FROM rakyatdata.artifact_blob").await,
+                blobs
+            );
+        }
         let outcome = sqlx::query_scalar::<_, String>(
             "SELECT outcome FROM rakyatdata.ingestion_run WHERE dataset_id = 'publication_dataset' AND run_id = $1",
         )
@@ -743,7 +797,7 @@ async fn case_13_concurrent_first_publication_has_one_winner() {
         3,
         0,
     );
-    let two = request(
+    let mut two = request(
         "concurrent_dataset",
         "concurrent-2",
         "run-concurrent-2",
@@ -752,7 +806,33 @@ async fn case_13_concurrent_first_publication_has_one_winner() {
         4,
         0,
     );
-    let (left, right) = tokio::join!(first.publish(&one), second.publish(&two));
+    two.version.schema_fingerprint = hash(10);
+    let owner = connect_pool(&std::env::var("PGUSER").unwrap()).await;
+    let mut barrier = owner.begin().await.unwrap();
+    sqlx::query(
+        "SELECT last_sequence FROM rakyatdata.event_counter WHERE singleton_id = 1 FOR UPDATE",
+    )
+    .execute(&mut *barrier)
+    .await
+    .unwrap();
+    // Hold the counter until the winner waits there and the loser waits on its
+    // current_version insert; distinct inputs prevent earlier insert contention.
+    let release = async {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                let waiting = count(&owner, "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND usename = 'publication_writer' AND wait_event_type = 'Lock'").await;
+                if waiting == 2 { break; }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        }).await.expect("both publications must wait at the barrier");
+        barrier.commit().await.unwrap();
+    };
+    let (left, right, ()) = tokio::join!(first.publish(&one), second.publish(&two), release);
+    let winner = left.as_ref().or(right.as_ref()).unwrap();
+    assert!(matches!(
+        winner.result,
+        PublicationResult::Published { generation: 1, .. }
+    ));
     assert!(matches!(
         (&left, &right),
         (

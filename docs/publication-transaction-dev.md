@@ -40,5 +40,15 @@ and privilege fixtures, both capability-role guard sequences, `cargo sqlx prepar
 catalogue query; the catalogue query file is unchanged), catalogue integration test 1/1 and publication integration tests
 7/7 covering the 14 specified cases, and the lockfile/.sqlx no-change check all passed. Offline gates (TLS policy, fmt,
 clippy `-D warnings`, workspace tests, artifacts `--include-ignored`, rustdoc `-D warnings`) passed on Rust 1.100.1 and 1.95.0.
-Not yet done: mutation checks of the adapter, CI on this branch, and owner review. `.sqlx` preparation now uses a disposable
+CI on PR #52 (commit f841c47) passed all three required jobs.
+
+Mutation checks (reviewer, local lane): 12 hand-written Rust-only mutations of the adapter's guards (lease validity, job fence,
+lease owner, source revision, generation compare, enabled check, succeeded replay, Unchanged path, first-insert race,
+publish-after-terminal, reject fence, reject idempotency). The first run killed 8; three survivors exposed test gaps
+(a re-claimed job whose old run is still running under the same owner; case 13 not actually racing; publishing a rejected run),
+which the follow-up tests close: case 13 now holds the event counter lock from an owner connection until both publishers wait
+on locks. After the follow-up 11 of 12 are killed. The survivor (removing the captured-fence comparison in `reject`) is judged
+equivalent: attempt and fence advance together, so the attempt comparison and the job fence check reject the same requests.
+This is a targeted manual mutation set, not exhaustive mutation testing. Owner review is not yet done.
+`.sqlx` preparation now uses a disposable
 `sqlx_describe` login holding both capability roles, because PostgreSQL checks table privileges while describing statements.
