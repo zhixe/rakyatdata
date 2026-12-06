@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 2026-12-07: Prepare the environment branch rename to `dev`, `stg` and
+  `prod` (issue #70). Run DEV workflows on both names during the transition
+  and document promotion and review rules in `CONTRIBUTING.md`.
+
 - Added isolated D2 custom resolver tests for exact loopback allowlisting,
   unknown and empty results, mixed answers and a changed answer across fresh
   clients. Product resolver integration remains unapproved (issue #68).
