@@ -43,7 +43,7 @@ resolution experiment. See [acceptance proposal](../../../docs/d2-transport-acce
 ## Dependency acceptance screening
 
 The isolated audit job installs cargo-deny 0.22.3 and cargo-cyclonedx 0.5.10
-with locked tool dependencies on Rust 1.100.1. It records the exact fixture
+with locked tool dependencies on Rust 1.100.1 (see the SBOM tool lock correction below). It records the exact fixture
 lock hash, graph metadata, tool versions, source revision, fetched RustSec DB
 revision, audit diagnostics and CycloneDX 1.5 JSON SBOM. The SBOM is generated
 for all targets; package coverage is checked against the lockfile. Source
@@ -77,7 +77,7 @@ The inventory and filtered log formats are verified against pinned
 [cargo-deny 0.22.3 list implementation](https://github.com/EmbarkStudios/cargo-deny/blob/0.22.3/src/licenses.rs)
 and [graph collection](https://github.com/EmbarkStudios/cargo-deny/blob/0.22.3/src/cargo-deny/common.rs).
 The prior tool-install warning for yanked xml-rs 0.8.19 in cargo-cyclonedx's
-own lockfile and the certificate-data license review also remain open.
+own lockfile is addressed by the correction below; certificate-data license review remains open.
 
 ## Supplemental filtered-package audit
 
@@ -96,6 +96,25 @@ The artifact retains the supplemental manifest, lock, policy, metadata,
 actual audit and inventory, and combined coverage report. CI rejects a
 changed filtered set, altered package identity, missing or inconsistent
 coverage or supplemental audit warnings/errors. This assesses locked
-packages, not a product build or approval of D2 adoption. The yanked
-SBOM-tool dependency and owner certificate-data license decision remain
-separate gates.
+packages, not a product build or approval of D2 adoption. The SBOM-tool correction and owner certificate-data license decision are
+separate from fixture package screening.
+
+## SBOM tool lock correction
+
+The published cargo-cyclonedx 0.5.10 archive is fetched over HTTPS and
+verified against its exact crates.io index SHA-256 before extraction.
+Its own lockfile pins yanked xml-rs 0.8.19. The CI-only correction replaces
+that single dependency with non-yanked 0.8.29 and its registry checksum;
+cyclonedx-bom 0.9.0 declares `^0.8.16` and both XML versions have no
+dependencies. No upstream code is modified. The original archive digest,
+original and corrected tool locks, and fetch/install logs are retained in
+`sbom-tool/` within the existing evidence artifact. The lock is checked
+semantically before the locked Cargo fetch/install and compared again after
+installation; yanked warnings fail the job. The fixture lock remains
+unchanged. This removes a specific toolchain yank, not a comprehensive
+audit of every tool dependency or an assertion of upstream security.
+
+Registry evidence: [cargo-cyclonedx](https://github.com/rust-lang/crates.io-index/blob/master/ca/rg/cargo-cyclonedx),
+[cyclonedx-bom](https://github.com/rust-lang/crates.io-index/blob/master/cy/cl/cyclonedx-bom),
+[xml-rs](https://github.com/rust-lang/crates.io-index/blob/master/xm/l-/xml-rs).
+Rollback: revert this change; the original tool yank is again an open gate.
