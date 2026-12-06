@@ -184,6 +184,142 @@ jobs:
           if missing:
               print("Adoption blocked: filtered lockfile packages require separate assessment.")
           PY
+      - name: Screen exact filtered Serde packages in an isolated graph
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/d2-evidence"
+          supplemental="$evidence/supplemental"
+          mkdir "$supplemental"
+          # This disposable workspace is evidence only, not a product or fixture change.
+          python3 - "$evidence" <<'PY'
+          import json
+          import pathlib
+          import sys
+          import tomllib
+
+          evidence = pathlib.Path(sys.argv[1])
+          supplemental = evidence / "supplemental"
+          coverage = json.loads((evidence / "audit-coverage.json").read_text())
+          expected_missing = {(name, "1.0.229") for name in ("serde", "serde_core", "serde_derive")}
+          if {tuple(p) for p in coverage["missing_packages"]} != expected_missing:
+              raise SystemExit("filtered graph changed; review the supplemental scope")
+          manifest = """[workspace]
+          resolver = "3"
+          [package]
+          name = "rakyatdata-d2-audit-only"
+          version = "0.0.0"
+          edition = "2024"
+          publish = false
+          license = "Apache-2.0"
+          [lib]
+          path = "lib.rs"
+          [dependencies]
+          serde = "=1.0.229"
+          serde_core = "=1.0.229"
+          serde_derive = "=1.0.229"
+          """
+          (supplemental / "Cargo.toml").write_text(manifest)
+          (supplemental / "lib.rs").write_text("// Audit-only workspace; no runtime code.\n")
+          policy = (evidence / "deny.toml").read_text()
+          exception_line = 'exceptions = [{ crate = "webpki-root-certs@1.0.12", allow = ["CDLA-Permissive-2.0"] }]'
+          if policy.count(exception_line) != 1:
+              raise SystemExit("review changed license policy before supplemental screening")
+          # The certificate crate is absent here; remove only its exception.
+          strict_policy = policy.replace(exception_line, "exceptions = []")
+          original = tomllib.loads(policy)
+          original["licenses"]["exceptions"] = []
+          if tomllib.loads(strict_policy) != original:
+              raise SystemExit("unexpected supplemental policy change")
+          (supplemental / "deny.toml").write_text(strict_policy)
+          PY
+          cp "$evidence/Cargo.lock" "$supplemental/Cargo.lock"
+          cd "$supplemental"
+          # Resolve a smaller graph from a copy of the original lock using only cached crates.
+          cargo +1.100.1 metadata --offline --format-version 1 > /dev/null
+          cargo +1.100.1 metadata --locked --offline --format-version 1 > metadata.json
+          python3 - "$evidence" <<'PY'
+          import json
+          import pathlib
+          import sys
+          import tomllib
+
+          evidence = pathlib.Path(sys.argv[1])
+          supplemental = evidence / "supplemental"
+          def registry_entries(path):
+              with path.open("rb") as stream:
+                  pkgs = tomllib.load(stream)["package"]
+              return {(p["name"], p["version"], p["source"], p["checksum"]) for p in pkgs if "source" in p}
+          original = registry_entries(evidence / "Cargo.lock")
+          selected = registry_entries(supplemental / "Cargo.lock")
+          if not selected or not selected <= original:
+              raise SystemExit("supplemental registry identity/checksum differs from fixture lock")
+          metadata = json.loads((supplemental / "metadata.json").read_text())
+          root = metadata["resolve"]["root"]
+          registry = {(p["name"], p["version"], p["source"]) for p in metadata["packages"] if p["id"] != root}
+          if registry != {(n, v, s) for n, v, s, _ in selected}:
+              raise SystemExit("supplemental metadata and lock identities differ")
+          print(f"Supplemental registry identities verified against original lock: {len(selected)}")
+          PY
+          # Reuse the advisory DB fetched in the original audit; do not refresh it mid-scan.
+          cargo +1.100.1 deny --offline --locked --manifest-path Cargo.toml --metadata-path metadata.json --config deny.toml --format json --log-level debug check advisories licenses sources 2>&1 | tee audit.jsonl
+          cargo +1.100.1 deny --offline --locked --manifest-path Cargo.toml --metadata-path metadata.json --config deny.toml list --format json --layout crate --threshold 0.95 > audit-inventory.json
+          mapfile -d '' -t dbs < <(find "$RUNNER_TEMP/d2-advisory-dbs" -mindepth 1 -maxdepth 1 -type d -print0)
+          test "${#dbs[@]}" -eq 1
+          git -C "${dbs[0]}" rev-parse --verify HEAD > advisory-db-revision.txt
+          cmp "$evidence/advisory-db-revision.txt" advisory-db-revision.txt
+          python3 - "$evidence" <<'PY'
+          import json
+          import pathlib
+          import re
+          import sys
+
+          evidence = pathlib.Path(sys.argv[1])
+          supplemental = evidence / "supplemental"
+          primary = json.loads((evidence / "audit-coverage.json").read_text())
+          metadata = json.loads((supplemental / "metadata.json").read_text())
+          root = metadata["resolve"]["root"]
+          expected = {(p["name"], p["version"]) for p in metadata["packages"]}
+          root_identity, = {(p["name"], p["version"]) for p in metadata["packages"] if p["id"] == root}
+          inventory = json.loads((supplemental / "audit-inventory.json").read_text())
+          screened = {tuple(key.split(maxsplit=2)[:2]) for key in inventory}
+          if len(screened) != len(inventory) or len(expected) != len(metadata["packages"]) or screened != expected:
+              raise SystemExit("supplemental inventory does not cover its exact metadata")
+          counts = []
+          summaries = []
+          for line in (supplemental / "audit.jsonl").read_text().splitlines():
+              item = json.loads(line)
+              if item.get("type") == "log":
+                  message = item["fields"]["message"]
+                  match = re.fullmatch(r"gathered (\d+) crates in \d+ms", message)
+                  if match:
+                      counts.append(int(match.group(1)))
+                  if message.startswith("filtered "):
+                      raise SystemExit("supplemental audit unexpectedly filtered a package")
+              if item.get("type") == "summary":
+                  summaries.append(item["fields"])
+          if counts != [len(screened)] or len(summaries) != 1:
+              raise SystemExit("supplemental audit count or summary missing")
+          for check in ("advisories", "licenses", "sources"):
+              if summaries[0][check]["errors"] or summaries[0][check]["warnings"]:
+                  raise SystemExit(f"supplemental {check} findings require review")
+          primary_screened = {tuple(p) for p in primary["screened_packages"]}
+          missing = {tuple(p) for p in primary["missing_packages"]}
+          combined = primary_screened | (screened - {root_identity})
+          locked = primary_screened | missing
+          if combined != locked or len(combined) != primary["locked_package_count"]:
+              raise SystemExit("combined screening does not cover the original lock")
+          report = {
+              "original_locked_packages": len(locked),
+              "primary_screened_packages": len(primary_screened),
+              "supplementally_screened_packages": sorted(screened - {root_identity}),
+              "newly_covered_packages": sorted(missing),
+              "combined_screened_packages": len(combined),
+              "coverage_complete": True,
+              "supplemental_audit_summary": summaries[0],
+          }
+          (evidence / "combined-audit-coverage.json").write_text(json.dumps(report, indent=2) + "\n")
+          print(f"Combined screening coverage: {len(combined)}/{len(locked)} original locked packages")
+          PY
       - name: Verify fixture and product graph unchanged
         if: always() && !cancelled()
         run: git diff --exit-code -- ../../../Cargo.lock ../../../Cargo.toml ../../../crates Cargo.lock Cargo.toml
