@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added a synthetic DEV outbox snapshot-isolation regression using a bounded
+  PostgreSQL relation-lock barrier to interleave a commit between reader
+  queries. No runtime or schema changes; CI and mutation recheck pending.
+
 - Added the synthetic DEV E4 ordered event outbox reader, bounded core port,
   column-restricted reader role, shared-nothing per-call snapshot reads with a
   retention watermark check, offline query metadata and a PostgreSQL 18

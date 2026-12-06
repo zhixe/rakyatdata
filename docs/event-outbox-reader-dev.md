@@ -23,9 +23,9 @@ its row exists and its sequence is at or above it; unknown and expired IDs
 both require resynchronization. Each call uses one short repeatable-read,
 read-only transaction. The watermark and rows share a snapshot and each batch
 checks the watermark again, so a slow replay cannot silently skip a prune.
-A single snapshot is guaranteed by design, but is not demonstrated by a test:
-a mutation downgrading the isolation level is not caught. A Rust-level
-interleaving test would need a hook that has not been added.
+The original E4 tests did not interleave a commit between the counter and
+outbox queries. A follow-up regression uses an owner-held outbox relation
+lock in the disposable database instead of a production test hook.
 A cursor beyond the committed tail is invalid. The proposed DEV batch bound
 is 1000. Payloads pass through exactly as stored `jsonb::text`; the reader does
 not build them or read private rollback actor or reason fields. Rollback rows
@@ -58,6 +58,27 @@ Rust 1.100.1 and 1.95.0.
 Mutation checks (reviewer, local lane): 7 hand-written mutations of the adapter: read watermark, cursor beyond tail, resolve
 watermark, ORDER BY, strictly-after comparison, empty-batch cursor, and snapshot isolation level. The first run killed 5; the
 missing ORDER BY survived because the outbox is only appended in sequence order, so a fixture that makes rows physically
-out of order now kills it (6 of 7). The snapshot-isolation mutant still survives and is documented above as protected by
-design, not by a test. This is a targeted manual set, not exhaustive mutation testing. CI and owner review are not yet done.
+out of order now kills it (6 of 7). At the original review checkpoint, the snapshot-isolation mutant survived;
+the follow-up below proposes a regression to address it. This is a targeted manual set, not exhaustive mutation testing. CI and owner review are not yet done.
 Source activation, STG and PROD require separate gates. Roll back this DEV slice by reverting its changes; no migration is added.
+
+## Snapshot-isolation regression follow-up
+
+Source baseline: `071063f802e7bd6245aa1e7e6f67374336d9eec5`. Approved
+Engineering Standard v1.7.0 at `3b550a7e6b77fd1b91933bc283366234fa5439cb`.
+The existing ignored integration scenario now holds an ACCESS EXCLUSIVE lock
+on the outbox and appends a synthetic event plus counter update in one owner
+transaction. A genuine restricted reader starts at the previous tail. The
+observer waits for an ungranted AccessShareLock on the outbox from that reader,
+blocked by the exact owner PID, before committing. The first call must return
+an empty batch with unchanged cursor, then a separate call must see the event.
+The lock establishes ordering without a timing-only sleep or a production
+adapter hook. The owner-only fixture copies prior event metadata and updates
+the event ID in the JSON payload; it does not model a full publication.
+
+The observer and concurrent barrier have bounded timeouts. No schema, runtime
+reader, privileges, dependencies, lockfile or offline SQLx metadata change.
+The new regression is intended to reject a READ COMMITTED mutant; actual
+PostgreSQL 18 CI execution and mutation recheck remain pending. No local Rust
+or PostgreSQL executables are available in the editing environment. Roll back
+by reverting this test and documentation; no persistent state changes.
