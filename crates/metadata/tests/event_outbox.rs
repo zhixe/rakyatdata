@@ -328,7 +328,7 @@ async fn ordered_reader_and_privileges() {
     // The reader can capture its counter snapshot, but must wait before it
     // can read the outbox. READ COMMITTED would observe the new event after
     // the lock is released; REPEATABLE READ must keep the original snapshot.
-    let before = tail + 2;
+    let before = reader.tail().await.unwrap();
     let next = before + 1;
     let mut snapshot_barrier = owner.begin().await.unwrap();
     let blocker: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")

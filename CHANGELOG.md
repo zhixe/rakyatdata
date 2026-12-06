@@ -4,7 +4,9 @@
 
 - Added a synthetic DEV outbox snapshot-isolation regression using a bounded
   PostgreSQL relation-lock barrier to interleave a commit between reader
-  queries. No runtime or schema changes; CI and mutation recheck pending.
+  queries. No runtime or schema changes. PR #56 passed both Rust lanes and
+  PostgreSQL 18 CI; the owner reported a killed READ COMMITTED mutant on
+  PostgreSQL 16. The follow-up captures the committed tail directly.
 
 - Added the synthetic DEV E4 ordered event outbox reader, bounded core port,
   column-restricted reader role, shared-nothing per-call snapshot reads with a
