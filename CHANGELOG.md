@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 2026-12-07: Ignore local environment files with any .env prefix while
+  keeping .env.example available to contributors (issue #72).
+
 - 2026-12-07: Prepare the environment branch rename to `dev`, `stg` and
   `prod` (issue #70). Run DEV workflows on both names during the transition
   and document promotion and review rules in `CONTRIBUTING.md`.
