@@ -180,7 +180,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let untrusted = client(host, peer, other_root)?;
     assert!(untrusted.get(format!("{url}/ok")).send().await.is_err());
     let wrong = "wrong.example.test";
-    let wrong_host = client(wrong, peer, root.clone())?
+    let wrong_host = client(wrong, peer, root.clone())?;
     assert!(
         wrong_host
             .get(format!("https://{wrong}:{port}/ok"))
