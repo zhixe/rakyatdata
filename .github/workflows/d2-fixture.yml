@@ -224,10 +224,17 @@ jobs:
           exception_line = 'exceptions = [{ crate = "webpki-root-certs@1.0.12", allow = ["CDLA-Permissive-2.0"] }]'
           if policy.count(exception_line) != 1:
               raise SystemExit("review changed license policy before supplemental screening")
-          # The certificate crate is absent here; remove only its exception.
-          strict_policy = policy.replace(exception_line, "exceptions = []")
+          # Narrow the policy to the licenses observed in the isolated Serde graph.
+          # Unused allowances trigger diagnostics; do not suppress those warnings.
+          allow_line = 'allow = ["Apache-2.0", "MIT", "ISC", "BSD-3-Clause", "Unicode-3.0"]'
+          if policy.count(allow_line) != 1:
+              raise SystemExit("review changed license allowlist before supplemental screening")
+          strict_policy = policy.replace(exception_line, "exceptions = []").replace(
+              allow_line, 'allow = ["Apache-2.0", "MIT", "Unicode-3.0"]'
+          )
           original = tomllib.loads(policy)
           original["licenses"]["exceptions"] = []
+          original["licenses"]["allow"] = ["Apache-2.0", "MIT", "Unicode-3.0"]
           if tomllib.loads(strict_policy) != original:
               raise SystemExit("unexpected supplemental policy change")
           (supplemental / "deny.toml").write_text(strict_policy)
