@@ -59,7 +59,7 @@ Mutation checks (reviewer, local lane): 7 hand-written mutations of the adapter:
 watermark, ORDER BY, strictly-after comparison, empty-batch cursor, and snapshot isolation level. The first run killed 5; the
 missing ORDER BY survived because the outbox is only appended in sequence order, so a fixture that makes rows physically
 out of order now kills it (6 of 7). At the original review checkpoint, the snapshot-isolation mutant survived;
-the follow-up below proposes a regression to address it. This is a targeted manual set, not exhaustive mutation testing. CI and owner review are not yet done.
+the follow-up below addresses it. This is a targeted manual set, not exhaustive mutation testing. The preceding results are historical.
 Source activation, STG and PROD require separate gates. Roll back this DEV slice by reverting its changes; no migration is added.
 
 ## Snapshot-isolation regression follow-up
@@ -78,7 +78,20 @@ the event ID in the JSON payload; it does not model a full publication.
 
 The observer and concurrent barrier have bounded timeouts. No schema, runtime
 reader, privileges, dependencies, lockfile or offline SQLx metadata change.
-The new regression is intended to reject a READ COMMITTED mutant; actual
-PostgreSQL 18 CI execution and mutation recheck remain pending. No local Rust
-or PostgreSQL executables are available in the editing environment. Roll back
-by reverting this test and documentation; no persistent state changes.
+PR [#56](https://github.com/zhixe/rakyatdata/pull/56) was merged at
+`e10ca8c9c50af41180a7f9ba35e0ff6482880752` after review of
+`bad791143d4ba1c897d515442fa36673aa95b4d7`. Its
+[CI run 47631868123](https://github.com/zhixe/rakyatdata/actions/runs/47631868123)
+completed successfully on Rust 1.95.0, Rust 1.100.1 and PostgreSQL 18.
+
+The [owner review](https://github.com/zhixe/rakyatdata/pull/56#issuecomment-7455053663)
+reports three successful baseline runs on fresh disposable PostgreSQL 16
+clusters and a READ COMMITTED mutation failing at "reader snapshot changed".
+PostgreSQL 18 was unavailable in the reviewer's local environment; the PG18 CI
+run confirms the unmutated case, not the mutation. This evidence is attributed
+to the owner, not reproduced by the editing environment.
+
+The review also requested reading the actual tail instead of deriving it
+from the earlier fixture. The follow-up makes that one-line change; its own
+CI and mutation recheck are pending. Roll back by reverting the follow-up;
+no persistent state changes.
