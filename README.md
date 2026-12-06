@@ -4,7 +4,7 @@
 
 An independent open-source initiative to unify official Malaysian open data through a Rust-powered, standardized and versioned API.
 
-> Status: synthetic-only DEV. The catalogue list and metadata endpoints run on loopback with fixture data. RakyatData is an independent project.
+> Status: synthetic-only DEV. The catalogue and agency endpoints run on loopback with fixture data. RakyatData is an independent project.
 
 ## Start here
 
@@ -23,7 +23,7 @@ Read the [engineering blueprint](docs/system-architecture.md) for source evidenc
 
 Software license: Apache-2.0 (see [LICENSE](LICENSE)). Source datasets retain their individual licenses.
 
-## Run the synthetic catalogue endpoint
+## Run the synthetic catalogue API
 
 Start the server from the RakyatData repository root:
 
@@ -31,11 +31,12 @@ Start the server from the RakyatData repository root:
 cargo run --locked -p rakyatdata-api
 ```
 
-List or look up the fixture in a second terminal:
+List the agency or look up the dataset in a second terminal:
 
 ```sh
 curl 'http://127.0.0.1:3000/v1/datasets?agency_id=synthetic_agency&enabled=false&limit=1'
 curl http://127.0.0.1:3000/v1/datasets/synthetic_catalogue
+curl http://127.0.0.1:3000/v1/agencies
 ```
 
 Use `-- --port <port>` to change the port. The server always binds to `127.0.0.1`.
@@ -46,9 +47,11 @@ defaults to 100 and accepts values from 1 through 1000. A filter with no matches
 returns an empty list. The synthetic collection fits on one page, so
 `next_cursor` is null. Invalid or duplicate query parameters, including any
 supplied cursor, return HTTP 400. Malformed and unknown dataset IDs return
-HTTP 400 and 404, respectively. Unavailable or invalid metadata returns a
+HTTP 400 and 404, respectively. The agency list resolves the synthetic agency
+ID to its display name. It accepts the same `limit` range and returns a null
+next cursor. Unavailable or invalid dataset metadata returns a
 redacted HTTP 503. Responses use `Cache-Control: no-store` and include a request ID.
-This DEV slice uses the dataset and problem shapes from the
+This DEV slice uses the dataset, agency and problem shapes from the
 [draft contract](contracts/openapi.yaml). Hosted authentication, rate limiting,
 database access and live data connectors remain future work.
 
