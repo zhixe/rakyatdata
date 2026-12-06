@@ -49,3 +49,95 @@ jobs:
           done
       - name: Verify fixture and product lockfiles unchanged
         run: git diff --exit-code -- Cargo.lock Cargo.toml crates tests/fixtures/d2-transport/Cargo.lock
+
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: tests/fixtures/d2-transport
+    steps:
+      - name: Check out reviewed revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned audit tools
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.1 --profile minimal
+          cargo +1.100.1 install --locked --version '=0.22.3' cargo-deny
+          cargo +1.100.1 install --locked --version '=0.5.10' cargo-cyclonedx
+      - name: Capture locked registry graph
+        id: graph
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/d2-evidence"
+          mkdir -p "$evidence"
+          git rev-parse HEAD > "$evidence/source-revision.txt"
+          cargo +1.100.1 deny --version > "$evidence/tool-versions.txt"
+          cargo +1.100.1 cyclonedx --version >> "$evidence/tool-versions.txt"
+          cargo +1.100.1 fetch --locked
+          cargo +1.100.1 metadata --locked --offline --format-version 1 > "$evidence/metadata.json"
+          sha256sum Cargo.lock | tee "$evidence/lock-sha256.txt"
+          cp Cargo.lock deny.toml "$evidence/"
+      - name: Generate all-target CycloneDX SBOM and verify coverage
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/d2-evidence"
+          CARGO_NET_OFFLINE=true cargo +1.100.1 cyclonedx --format json --spec-version 1.5 --all --target all
+          # The tool may add a format-specific suffix; require exactly one JSON output.
+          mapfile -d '' -t boms < <(find . -maxdepth 1 -type f -name '*.json' -print0)
+          test "${#boms[@]}" -eq 1
+          cp "${boms[0]}" "$evidence/sbom.cdx.json"
+          python3 - "$evidence" <<'PY'
+          import json
+          import pathlib
+          import sys
+          import tomllib
+
+          evidence = pathlib.Path(sys.argv[1])
+          with (evidence / "Cargo.lock").open("rb") as file:
+              packages = tomllib.load(file)["package"]
+          metadata = json.loads((evidence / "metadata.json").read_text())
+          bom = json.loads((evidence / "sbom.cdx.json").read_text())
+          if bom.get("bomFormat") != "CycloneDX" or bom.get("specVersion") != "1.5":
+              raise SystemExit("unexpected SBOM format")
+          expected = {(p["name"], p["version"]) for p in packages}
+          resolved = {(p["name"], p["version"]) for p in metadata["packages"]}
+          if expected != resolved:
+              raise SystemExit("metadata does not cover the lockfile exactly")
+          components = [bom["metadata"]["component"], *bom.get("components", [])]
+          actual = set()
+          while components:
+              component = components.pop()
+              actual.add((component["name"], component.get("version")))
+              components.extend(component.get("components", []))
+          missing = expected - actual
+          if missing:
+              raise SystemExit(f"missing SBOM packages: {sorted(missing)}")
+          print(f"SBOM coverage: {len(expected)} locked packages")
+          PY
+      - name: Screen advisories, yanks, licenses and sources
+        if: always() && !cancelled() && steps.graph.outcome == 'success'
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/d2-evidence"
+          status=0
+          cargo +1.100.1 deny --manifest-path Cargo.toml --metadata-path "$evidence/metadata.json" --format json --log-level info --config deny.toml check advisories licenses sources 2>&1 | tee "$evidence/audit.jsonl" || status=$?
+          # Record the actual fetched database revision, not a separately queried remote HEAD.
+          mapfile -d '' -t dbs < <(find "$RUNNER_TEMP/d2-advisory-dbs" -mindepth 1 -maxdepth 1 -type d -print0)
+          test "${#dbs[@]}" -eq 1
+          git -C "${dbs[0]}" rev-parse --verify HEAD | tee "$evidence/advisory-db-revision.txt"
+          test -s "$evidence/advisory-db-revision.txt"
+          exit "$status"
+      - name: Verify fixture and product graph unchanged
+        if: always() && !cancelled()
+        run: git diff --exit-code -- ../../../Cargo.lock ../../../Cargo.toml ../../../crates Cargo.lock Cargo.toml
+      - name: Retain audit evidence
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: d2-dependency-evidence
+          path: ${{ runner.temp }}/d2-evidence/
+          if-no-files-found: error
+          retention-days: 14

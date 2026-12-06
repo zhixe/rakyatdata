@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added isolated D2 dependency advisory, license, source and SBOM screening
+  with pinned tooling and retained CI evidence; product adoption stays gated.
+
 - Retained the exact CI-tested D2 fixture lockfile and switched fixture CI
   to locked resolution on both supported Rust toolchains. Product dependencies
   remain unchanged; advisory, license and product adoption gates remain open.
