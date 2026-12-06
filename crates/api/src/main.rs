@@ -2,7 +2,10 @@
 
 use axum::{
     Json, Router,
-    extract::{Path, State, rejection::PathRejection},
+    extract::{
+        Path, Query, RawQuery, State,
+        rejection::{PathRejection, QueryRejection},
+    },
     http::{
         HeaderValue, StatusCode,
         header::{CACHE_CONTROL, CONTENT_TYPE},
@@ -10,13 +13,14 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
+use percent_encoding::percent_decode_str;
 use rakyatdata_core::{
     catalogue::{
         CatalogueDataset, CatalogueError, CatalogueReader, CatalogueUnavailable, get_dataset,
     },
     domain::DatasetId,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     io,
     net::{Ipv4Addr, SocketAddrV4},
@@ -36,6 +40,49 @@ static NEXT_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
 struct DatasetEnvelope<'a> {
     data: PublicDataset,
     request_id: &'a str,
+}
+
+#[derive(Serialize)]
+struct DatasetList<'a> {
+    data: Vec<PublicDataset>,
+    next_cursor: Option<String>,
+    request_id: &'a str,
+}
+
+#[derive(Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct ListQuery {
+    enabled: Option<bool>,
+    agency_id: Option<String>,
+    limit: u16,
+}
+
+impl Default for ListQuery {
+    fn default() -> Self {
+        Self {
+            enabled: None,
+            agency_id: None,
+            limit: 100,
+        }
+    }
+}
+
+impl ListQuery {
+    fn is_valid(&self) -> bool {
+        (1..=1000).contains(&self.limit)
+            && self.agency_id.as_ref().is_none_or(|id| {
+                id.len() <= 128 && !id.trim().is_empty() && !id.chars().any(char::is_control)
+            })
+    }
+
+    fn matches(&self, dataset: &PublicDataset) -> bool {
+        self.enabled
+            .is_none_or(|enabled| enabled == dataset.enabled)
+            && self
+                .agency_id
+                .as_ref()
+                .is_none_or(|id| dataset.agency_ids.contains(id))
+    }
 }
 
 #[derive(Serialize)]
@@ -88,21 +135,37 @@ struct Problem<'a> {
     request_id: &'a str,
 }
 
-fn problem(error: CatalogueError, request_id: &str) -> Response {
+enum ApiError {
+    InvalidRequest(&'static str),
+    NotFound,
+    Unavailable,
+}
+
+impl From<CatalogueError> for ApiError {
+    fn from(error: CatalogueError) -> Self {
+        match error {
+            CatalogueError::InvalidIdentifier => Self::InvalidRequest("Invalid dataset identifier"),
+            CatalogueError::NotFound => Self::NotFound,
+            CatalogueError::Unavailable => Self::Unavailable,
+        }
+    }
+}
+
+fn problem(error: ApiError, request_id: &str) -> Response {
     let (status, problem_type, title, code) = match error {
-        CatalogueError::InvalidIdentifier => (
+        ApiError::InvalidRequest(title) => (
             StatusCode::BAD_REQUEST,
             "urn:rakyatdata:problem:invalid-request",
-            "Invalid dataset identifier",
+            title,
             "INVALID_REQUEST",
         ),
-        CatalogueError::NotFound => (
+        ApiError::NotFound => (
             StatusCode::NOT_FOUND,
             "urn:rakyatdata:problem:not-found",
             "Dataset not found",
             "NOT_FOUND",
         ),
-        CatalogueError::Unavailable => (
+        ApiError::Unavailable => (
             StatusCode::SERVICE_UNAVAILABLE,
             "urn:rakyatdata:problem:unavailable",
             "Catalogue unavailable",
@@ -127,34 +190,96 @@ fn problem(error: CatalogueError, request_id: &str) -> Response {
 
 fn router<R: CatalogueReader + Send + 'static>(reader: R) -> Router {
     Router::new()
+        .route("/v1/datasets", get(list_datasets::<R>))
         .route("/v1/datasets/{id}", get(dataset::<R>))
         .with_state(Arc::new(reader))
+}
+
+fn valid_query_encoding(raw: &str) -> bool {
+    raw.split('%').skip(1).all(|suffix| {
+        suffix
+            .as_bytes()
+            .get(..2)
+            .is_some_and(|hex| hex.iter().all(u8::is_ascii_hexdigit))
+    }) && percent_decode_str(raw).decode_utf8().is_ok()
+}
+
+async fn list_datasets<R: CatalogueReader + Send>(
+    State(reader): State<Arc<R>>,
+    RawQuery(raw): RawQuery,
+    query: Result<Query<ListQuery>, QueryRejection>,
+) -> Response {
+    let request_id = next_request_id();
+    let result = match query {
+        Ok(Query(query)) if query.is_valid() && raw.as_deref().is_none_or(valid_query_encoding) => {
+            list_fixture(reader.as_ref(), &query).await
+        }
+        _ => Err(ApiError::InvalidRequest("Invalid catalogue query")),
+    };
+    respond(
+        result.map(|data| DatasetList {
+            data,
+            next_cursor: None,
+            request_id: &request_id,
+        }),
+        &request_id,
+    )
+}
+
+async fn list_fixture<R: CatalogueReader>(
+    reader: &R,
+    query: &ListQuery,
+) -> Result<Vec<PublicDataset>, ApiError> {
+    match get_dataset(reader, FIXTURE_ID).await {
+        Ok(dataset) => {
+            let dataset = PublicDataset::try_from(dataset)?;
+            Ok(query
+                .matches(&dataset)
+                .then_some(dataset)
+                .into_iter()
+                .collect())
+        }
+        Err(CatalogueError::NotFound) => Ok(Vec::new()),
+        Err(_) => Err(ApiError::Unavailable),
+    }
 }
 
 async fn dataset<R: CatalogueReader + Send>(
     State(reader): State<Arc<R>>,
     path: Result<Path<String>, PathRejection>,
 ) -> Response {
-    let request_id = format!("dev-{}", NEXT_REQUEST_ID.fetch_add(1, Ordering::Relaxed));
+    let request_id = next_request_id();
     let result = match path {
         Ok(Path(id)) => get_dataset(reader.as_ref(), &id)
             .await
             .and_then(PublicDataset::try_from),
         Err(_) => Err(CatalogueError::InvalidIdentifier),
     };
+    respond(
+        result
+            .map(|data| DatasetEnvelope {
+                data,
+                request_id: &request_id,
+            })
+            .map_err(ApiError::from),
+        &request_id,
+    )
+}
+
+fn next_request_id() -> String {
+    format!("dev-{}", NEXT_REQUEST_ID.fetch_add(1, Ordering::Relaxed))
+}
+
+fn respond<T: Serialize>(result: Result<T, ApiError>, request_id: &str) -> Response {
     let mut response = match result {
-        Ok(data) => Json(DatasetEnvelope {
-            data,
-            request_id: &request_id,
-        })
-        .into_response(),
-        Err(error) => problem(error, &request_id),
+        Ok(data) => Json(data).into_response(),
+        Err(error) => problem(error, request_id),
     };
     let headers = response.headers_mut();
     headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(
         "x-request-id",
-        HeaderValue::from_str(&request_id).expect("generated request ID contains only ASCII"),
+        HeaderValue::from_str(request_id).expect("generated request ID contains only ASCII"),
     );
     response
 }
@@ -211,11 +336,11 @@ mod tests {
     use serde_json::{Value, json};
     use tower::ServiceExt;
 
-    async fn request(app: Router, id: &str) -> (StatusCode, String, Value) {
+    async fn request(app: Router, uri: &str) -> (StatusCode, String, Value) {
         let response = app
             .oneshot(
                 Request::builder()
-                    .uri(format!("/v1/datasets/{id}"))
+                    .uri(uri)
                     .header("x-request-id", "caller-request-id")
                     .body(Body::empty())
                     .unwrap(),
@@ -237,7 +362,8 @@ mod tests {
 
     #[tokio::test]
     async fn returns_public_fixture_metadata() {
-        let (status, content_type, body) = request(router(SyntheticReader), FIXTURE_ID).await;
+        let uri = format!("/v1/datasets/{FIXTURE_ID}");
+        let (status, content_type, body) = request(router(SyntheticReader), &uri).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(content_type, "application/json");
         assert_eq!(
@@ -255,19 +381,19 @@ mod tests {
                 "request_id": &body["request_id"]
             })
         );
-        let (_, _, again) = request(router(SyntheticReader), FIXTURE_ID).await;
+        let (_, _, again) = request(router(SyntheticReader), &uri).await;
         assert_ne!(body["request_id"], again["request_id"]);
     }
 
     async fn assert_problem(
         app: Router,
-        id: &str,
+        uri: &str,
         expected_status: StatusCode,
         expected_kind: &str,
         expected_code: &str,
         expected_title: &str,
     ) {
-        let (status, content_type, body) = request(app, id).await;
+        let (status, content_type, body) = request(app, uri).await;
         assert_eq!(status, expected_status);
         assert_eq!(content_type, "application/problem+json");
         assert_eq!(
@@ -287,7 +413,7 @@ mod tests {
         for id in ["Invalid", "%FF"] {
             assert_problem(
                 router(SyntheticReader),
-                id,
+                &format!("/v1/datasets/{id}"),
                 StatusCode::BAD_REQUEST,
                 "invalid-request",
                 "INVALID_REQUEST",
@@ -297,13 +423,108 @@ mod tests {
         }
         assert_problem(
             router(SyntheticReader),
-            "missing",
+            "/v1/datasets/missing",
             StatusCode::NOT_FOUND,
             "not-found",
             "NOT_FOUND",
             "Dataset not found",
         )
         .await;
+    }
+
+    #[tokio::test]
+    async fn lists_the_same_dataset_as_the_detail_route() {
+        let app = router(SyntheticReader);
+        let (_, _, detail) = request(app.clone(), &format!("/v1/datasets/{FIXTURE_ID}")).await;
+        for uri in [
+            "/v1/datasets",
+            "/v1/datasets?limit=1",
+            "/v1/datasets?limit=1000&enabled=false&agency_id=synthetic%5Fagency",
+        ] {
+            let (status, content_type, body) = request(app.clone(), uri).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(content_type, "application/json");
+            assert_eq!(
+                body,
+                json!({
+                    "data": [&detail["data"]],
+                    "next_cursor": null,
+                    "request_id": &body["request_id"]
+                })
+            );
+            assert_ne!(body["request_id"], detail["request_id"]);
+        }
+    }
+
+    #[tokio::test]
+    async fn excludes_the_fixture_using_either_filter() {
+        let app = router(SyntheticReader);
+        for uri in [
+            "/v1/datasets?enabled=true",
+            "/v1/datasets?agency_id=another_agency",
+            "/v1/datasets?agency_id=unknown_%E6%A9%9F%E6%A7%8B",
+        ] {
+            let (status, content_type, body) = request(app.clone(), uri).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(content_type, "application/json");
+            assert_eq!(
+                body,
+                json!({"data": [], "next_cursor": null, "request_id": &body["request_id"]})
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn rejects_invalid_duplicate_and_unsupported_query_fields_before_reading() {
+        let app = router(FailingReader);
+        for uri in [
+            "/v1/datasets?limit=0",
+            "/v1/datasets?limit=1001",
+            "/v1/datasets?limit=1.5",
+            "/v1/datasets?limit=1&limit=2",
+            "/v1/datasets?enabled=1",
+            "/v1/datasets?enabled=false&enabled=false",
+            "/v1/datasets?agency_id=%20",
+            "/v1/datasets?agency_id=%00",
+            "/v1/datasets?agency_id=%FF",
+            "/v1/datasets?agency_id=invalid%zz",
+            "/v1/datasets?agency_id=a&agency_id=b",
+            "/v1/datasets?cursor=opaque_token",
+            "/v1/datasets?cursor=",
+            "/v1/datasets?unknown=private_value",
+        ] {
+            assert_problem(
+                app.clone(),
+                uri,
+                StatusCode::BAD_REQUEST,
+                "invalid-request",
+                "INVALID_REQUEST",
+                "Invalid catalogue query",
+            )
+            .await;
+        }
+    }
+
+    struct MissingReader;
+
+    impl CatalogueReader for MissingReader {
+        async fn find_dataset(
+            &self,
+            _: DatasetId<'_>,
+        ) -> Result<Option<CatalogueDataset>, CatalogueUnavailable> {
+            Ok(None)
+        }
+    }
+
+    #[tokio::test]
+    async fn lists_no_data_when_the_fixture_is_absent() {
+        let (status, content_type, body) = request(router(MissingReader), "/v1/datasets").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(content_type, "application/json");
+        assert_eq!(
+            body,
+            json!({"data": [], "next_cursor": null, "request_id": &body["request_id"]})
+        );
     }
 
     struct FailingReader;
@@ -338,10 +559,10 @@ mod tests {
         }
     }
 
-    async fn assert_unavailable(app: Router) {
+    async fn assert_unavailable(app: Router, uri: &str) {
         assert_problem(
             app,
-            FIXTURE_ID,
+            uri,
             StatusCode::SERVICE_UNAVAILABLE,
             "unavailable",
             "UNAVAILABLE",
@@ -352,7 +573,8 @@ mod tests {
 
     #[tokio::test]
     async fn redacts_storage_failures() {
-        assert_unavailable(router(FailingReader)).await;
+        assert_unavailable(router(FailingReader), &format!("/v1/datasets/{FIXTURE_ID}")).await;
+        assert_unavailable(router(FailingReader), "/v1/datasets").await;
     }
 
     #[tokio::test]
@@ -372,10 +594,21 @@ mod tests {
                 vec!["agency".to_owned()],
             ),
         ] {
-            assert_unavailable(router(InvalidProjection {
-                source_url,
-                agency_ids,
-            }))
+            assert_unavailable(
+                router(InvalidProjection {
+                    source_url,
+                    agency_ids: agency_ids.clone(),
+                }),
+                &format!("/v1/datasets/{FIXTURE_ID}"),
+            )
+            .await;
+            assert_unavailable(
+                router(InvalidProjection {
+                    source_url,
+                    agency_ids,
+                }),
+                "/v1/datasets?enabled=true",
+            )
             .await;
         }
     }
