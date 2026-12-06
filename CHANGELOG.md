@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Pinned the SBOM generator archive and corrected its isolated tool lock from
+  yanked xml-rs 0.8.19 to 0.8.29, retaining both locks and install evidence.
+  No fixture or product dependency changes.
+
 - Added isolated supplemental screening of the three filtered Serde packages
   with exact lockfile identity checks and combined audit evidence.
 
