@@ -87,8 +87,9 @@ from a copy of the original lockfile with those three exact dependencies.
 Offline resolution may prune the copy but each selected registry package
 must match the original name, version, source and checksum. The original
 fixture manifest and lockfile remain unchanged. The supplemental policy
-removes the certificate-only exception (not relevant in this smaller graph)
-and retains all other constraints. It uses the same pinned cargo-deny and
+removes the certificate-only exception and narrows the allowlist to
+Apache-2.0, MIT and Unicode-3.0, the licenses encountered in the smaller
+graph. It retains all other constraints and does not suppress warnings. It uses the same pinned cargo-deny and
 previously fetched RustSec database; the database revision must match.
 
 The artifact retains the supplemental manifest, lock, policy, metadata,
