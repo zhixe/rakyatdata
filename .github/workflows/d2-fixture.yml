@@ -1,0 +1,52 @@
+name: D2 dependency experiment
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'tests/fixtures/d2-transport/**'
+      - '.github/workflows/d2-fixture.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out reviewed revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install exact toolchains
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal --component rustfmt --component clippy
+          rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
+      - name: Resolve isolated candidate graph once
+        working-directory: tests/fixtures/d2-transport
+        run: |
+          set -euo pipefail
+          cargo +1.95.0 generate-lockfile
+          cargo +1.95.0 fetch --locked
+          sha256sum Cargo.lock
+          cat Cargo.lock
+          cargo +1.95.0 metadata --locked --offline --format-version 1 > "$RUNNER_TEMP/d2-metadata.json"
+          python3 ../../../scripts/check-tls-policy.py < "$RUNNER_TEMP/d2-metadata.json"
+          python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); print("\n".join(str((x["name"],x["version"],x["rust_version"],x["license"],x["source"])) for x in p["packages"]))' "$RUNNER_TEMP/d2-metadata.json"
+          cargo +1.95.0 tree --locked --offline -e features
+          cargo +1.95.0 tree --locked --offline -d
+      - name: Compile and exercise identical locked graph
+        run: |
+          set -euo pipefail
+          manifest=tests/fixtures/d2-transport/Cargo.toml
+          for toolchain in 1.95.0 1.100.1; do
+            rustc +"$toolchain" --version
+            cargo +"$toolchain" fmt --manifest-path "$manifest" -- --check
+            cargo +"$toolchain" clippy --locked --offline --manifest-path "$manifest" --all-targets -- -D warnings
+            cargo +"$toolchain" build --locked --offline --manifest-path "$manifest"
+            python3 tests/fixtures/d2-transport/run.py "$toolchain"
+            RUSTDOCFLAGS="-D warnings" cargo +"$toolchain" doc --locked --offline --manifest-path "$manifest" --no-deps
+          done
+      - name: Verify product lockfile unchanged
+        run: git diff --exit-code -- Cargo.lock Cargo.toml crates
