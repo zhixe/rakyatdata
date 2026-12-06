@@ -123,13 +123,67 @@ jobs:
           set -euo pipefail
           evidence="$RUNNER_TEMP/d2-evidence"
           status=0
-          cargo +1.100.1 deny --manifest-path Cargo.toml --metadata-path "$evidence/metadata.json" --format json --log-level info --config deny.toml check advisories licenses sources 2>&1 | tee "$evidence/audit.jsonl" || status=$?
+          cargo +1.100.1 deny --manifest-path Cargo.toml --metadata-path "$evidence/metadata.json" --format json --log-level debug --config deny.toml check advisories licenses sources 2>&1 | tee "$evidence/audit.jsonl" || status=$?
           # Record the actual fetched database revision, not a separately queried remote HEAD.
           mapfile -d '' -t dbs < <(find "$RUNNER_TEMP/d2-advisory-dbs" -mindepth 1 -maxdepth 1 -type d -print0)
           test "${#dbs[@]}" -eq 1
           git -C "${dbs[0]}" rev-parse --verify HEAD | tee "$evidence/advisory-db-revision.txt"
           test -s "$evidence/advisory-db-revision.txt"
           exit "$status"
+      - name: Reconcile screened packages against locked metadata
+        if: always() && !cancelled() && steps.graph.outcome == 'success'
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/d2-evidence"
+          # Match the check's graph inputs and license confidence threshold.
+          cargo +1.100.1 deny --manifest-path Cargo.toml --metadata-path "$evidence/metadata.json" --config deny.toml list --format json --layout crate --threshold 0.95 > "$evidence/audit-inventory.json"
+          python3 - "$evidence" <<'PY'
+          import json
+          import pathlib
+          import re
+          import sys
+          
+          evidence = pathlib.Path(sys.argv[1])
+          metadata = json.loads((evidence / "metadata.json").read_text())
+          inventory = json.loads((evidence / "audit-inventory.json").read_text())
+          expected = {(p["name"], p["version"]) for p in metadata["packages"]}
+          # cargo-deny 0.22.3 serializes crate-layout keys as "name version source".
+          # Reject ambiguous name/version pairs rather than silently coalescing sources.
+          screened = {tuple(k.split(maxsplit=2)[:2]) for k in inventory}
+          if len(expected) != len(metadata["packages"]) or len(screened) != len(inventory):
+              raise SystemExit("ambiguous package identities in coverage evidence")
+          filtered = set()
+          counts = []
+          for line in (evidence / "audit.jsonl").read_text().splitlines():
+              item = json.loads(line)
+              if item.get("type") != "log":
+                  continue
+              message = item["fields"]["message"]
+              match = re.fullmatch(r"gathered (\d+) crates in \d+ms", message)
+              if match:
+                  counts.append(int(match.group(1)))
+              if message.startswith("filtered "):
+                  name, version, *_ = message.split()[1:]
+                  filtered.add((name, version))
+          missing = expected - screened
+          unexpected = screened - expected
+          report = {
+              "locked_package_count": len(expected),
+              "screened_package_count": len(screened),
+              "screened_packages": sorted(screened),
+              "missing_packages": sorted(missing),
+              "unexpected_packages": sorted(unexpected),
+              "filtered_packages": sorted(filtered),
+              "audit_gathered_counts": counts,
+              "coverage_complete": not missing and not unexpected,
+          }
+          (evidence / "audit-coverage.json").write_text(json.dumps(report, indent=2) + "\n")
+          print(json.dumps({k: v for k, v in report.items() if k != "screened_packages"}, indent=2))
+          if unexpected or missing != filtered or counts != [len(screened)]:
+              raise SystemExit("inventory does not reconcile with audit graph diagnostics")
+          if missing:
+              print("Adoption blocked: filtered lockfile packages require separate assessment.")
+          PY
       - name: Verify fixture and product graph unchanged
         if: always() && !cancelled()
         run: git diff --exit-code -- ../../../Cargo.lock ../../../Cargo.toml ../../../crates Cargo.lock Cargo.toml
