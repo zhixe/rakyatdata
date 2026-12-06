@@ -34,6 +34,10 @@ use url::Url;
 
 const FIXTURE_ID: &str = "synthetic_catalogue";
 const FIXTURE_HOST: &str = "example.invalid";
+const FIXTURE_AGENCY: PublicAgency = PublicAgency {
+    id: "synthetic_agency",
+    name: "RakyatData synthetic agency",
+};
 static NEXT_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Serialize)]
@@ -43,36 +47,39 @@ struct DatasetEnvelope<'a> {
 }
 
 #[derive(Serialize)]
-struct DatasetList<'a> {
-    data: Vec<PublicDataset>,
+struct ListEnvelope<'a, T> {
+    data: Vec<T>,
     next_cursor: Option<String>,
     request_id: &'a str,
 }
 
+#[derive(Serialize)]
+struct PublicAgency {
+    id: &'static str,
+    name: &'static str,
+}
+
 #[derive(Deserialize)]
-#[serde(default, deny_unknown_fields)]
-struct ListQuery {
-    enabled: Option<bool>,
-    agency_id: Option<String>,
+#[serde(deny_unknown_fields)]
+struct AgencyQuery {
+    #[serde(default = "default_page_limit")]
     limit: u16,
 }
 
-impl Default for ListQuery {
-    fn default() -> Self {
-        Self {
-            enabled: None,
-            agency_id: None,
-            limit: 100,
-        }
-    }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ListQuery {
+    enabled: Option<bool>,
+    agency_id: Option<String>,
+    #[serde(default = "default_page_limit")]
+    limit: u16,
 }
 
 impl ListQuery {
-    fn is_valid(&self) -> bool {
-        (1..=1000).contains(&self.limit)
-            && self.agency_id.as_ref().is_none_or(|id| {
-                id.len() <= 128 && !id.trim().is_empty() && !id.chars().any(char::is_control)
-            })
+    fn valid_filters(&self) -> bool {
+        self.agency_id.as_ref().is_none_or(|id| {
+            id.len() <= 128 && !id.trim().is_empty() && !id.chars().any(char::is_control)
+        })
     }
 
     fn matches(&self, dataset: &PublicDataset) -> bool {
@@ -190,9 +197,18 @@ fn problem(error: ApiError, request_id: &str) -> Response {
 
 fn router<R: CatalogueReader + Send + 'static>(reader: R) -> Router {
     Router::new()
+        .route("/v1/agencies", get(list_agencies))
         .route("/v1/datasets", get(list_datasets::<R>))
         .route("/v1/datasets/{id}", get(dataset::<R>))
         .with_state(Arc::new(reader))
+}
+
+fn default_page_limit() -> u16 {
+    100
+}
+
+fn valid_page_query(limit: u16, raw: Option<&str>) -> bool {
+    (1..=1000).contains(&limit) && raw.is_none_or(valid_query_encoding)
 }
 
 fn valid_query_encoding(raw: &str) -> bool {
@@ -204,6 +220,22 @@ fn valid_query_encoding(raw: &str) -> bool {
     }) && percent_decode_str(raw).decode_utf8().is_ok()
 }
 
+async fn list_agencies(
+    RawQuery(raw): RawQuery,
+    query: Result<Query<AgencyQuery>, QueryRejection>,
+) -> Response {
+    let request_id = next_request_id();
+    let result = match query {
+        Ok(Query(query)) if valid_page_query(query.limit, raw.as_deref()) => Ok(ListEnvelope {
+            data: vec![FIXTURE_AGENCY],
+            next_cursor: None,
+            request_id: &request_id,
+        }),
+        _ => Err(ApiError::InvalidRequest("Invalid agency query")),
+    };
+    respond(result, &request_id)
+}
+
 async fn list_datasets<R: CatalogueReader + Send>(
     State(reader): State<Arc<R>>,
     RawQuery(raw): RawQuery,
@@ -211,13 +243,15 @@ async fn list_datasets<R: CatalogueReader + Send>(
 ) -> Response {
     let request_id = next_request_id();
     let result = match query {
-        Ok(Query(query)) if query.is_valid() && raw.as_deref().is_none_or(valid_query_encoding) => {
+        Ok(Query(query))
+            if query.valid_filters() && valid_page_query(query.limit, raw.as_deref()) =>
+        {
             list_fixture(reader.as_ref(), &query).await
         }
         _ => Err(ApiError::InvalidRequest("Invalid catalogue query")),
     };
     respond(
-        result.map(|data| DatasetList {
+        result.map(|data| ListEnvelope {
             data,
             next_cursor: None,
             request_id: &request_id,
@@ -297,7 +331,7 @@ impl CatalogueReader for SyntheticReader {
             source_url: format!("https://{FIXTURE_HOST}/catalogue"),
             license: None,
             enabled: false,
-            agency_ids: vec!["synthetic_agency".to_owned()],
+            agency_ids: vec![FIXTURE_AGENCY.id.to_owned()],
         }))
     }
 }
@@ -525,6 +559,70 @@ mod tests {
             body,
             json!({"data": [], "next_cursor": null, "request_id": &body["request_id"]})
         );
+    }
+
+    #[tokio::test]
+    async fn lists_the_synthetic_agency_at_default_and_boundary_limits() {
+        let app = router(SyntheticReader);
+        for uri in [
+            "/v1/agencies",
+            "/v1/agencies?limit=1",
+            "/v1/agencies?limit=1000",
+        ] {
+            let (status, content_type, body) = request(app.clone(), uri).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(content_type, "application/json");
+            assert_eq!(
+                body,
+                json!({
+                    "data": [{"id": "synthetic_agency", "name": "RakyatData synthetic agency"}],
+                    "next_cursor": null,
+                    "request_id": &body["request_id"]
+                })
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn rejects_invalid_duplicate_and_unsupported_agency_query_fields() {
+        let app = router(SyntheticReader);
+        for uri in [
+            "/v1/agencies?limit=0",
+            "/v1/agencies?limit=1001",
+            "/v1/agencies?limit=1.5",
+            "/v1/agencies?limit=-1",
+            "/v1/agencies?limit=",
+            "/v1/agencies?limit=1&limit=2",
+            "/v1/agencies?limit=%FF",
+            "/v1/agencies?limit=10%zz",
+            "/v1/agencies?cursor",
+            "/v1/agencies?cursor=",
+            "/v1/agencies?cursor=opaque_token",
+            "/v1/agencies?enabled=false",
+        ] {
+            assert_problem(
+                app.clone(),
+                uri,
+                StatusCode::BAD_REQUEST,
+                "invalid-request",
+                "INVALID_REQUEST",
+                "Invalid agency query",
+            )
+            .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn discovered_agency_id_matches_dataset_detail_and_filter() {
+        let app = router(SyntheticReader);
+        let (_, _, agencies) = request(app.clone(), "/v1/agencies").await;
+        let agency_id = agencies["data"][0]["id"].as_str().unwrap();
+        let (_, _, detail) = request(app.clone(), &format!("/v1/datasets/{FIXTURE_ID}")).await;
+        assert_eq!(detail["data"]["agency_ids"], json!([agency_id]));
+        let (status, _, datasets) =
+            request(app, &format!("/v1/datasets?agency_id={agency_id}")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(datasets["data"], json!([&detail["data"]]));
     }
 
     struct FailingReader;

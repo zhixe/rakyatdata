@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 2026-12-07: Add loopback agency discovery for the synthetic DEV catalogue.
+  The agency ID matches the dataset reference. Advance the workspace version
+  to `0.1.0-dev.4` (issue #78).
+
 - 2026-12-07: Add a synthetic DEV catalogue list with agency, enabled-state
   and limit filters. The single-page response has a null next cursor.
   Advance the workspace version to `0.1.0-dev.3` (issue #76).
