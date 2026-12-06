@@ -78,3 +78,23 @@ The inventory and filtered log formats are verified against pinned
 and [graph collection](https://github.com/EmbarkStudios/cargo-deny/blob/0.22.3/src/cargo-deny/common.rs).
 The prior tool-install warning for yanked xml-rs 0.8.19 in cargo-cyclonedx's
 own lockfile and the certificate-data license review also remain open.
+
+## Supplemental filtered-package audit
+
+PR #61 identified the filtered entries as serde, serde_core and serde_derive
+1.0.229. The supplemental step builds a disposable audit-only workspace
+from a copy of the original lockfile with those three exact dependencies.
+Offline resolution may prune the copy but each selected registry package
+must match the original name, version, source and checksum. The original
+fixture manifest and lockfile remain unchanged. The supplemental policy
+removes the certificate-only exception (not relevant in this smaller graph)
+and retains all other constraints. It uses the same pinned cargo-deny and
+previously fetched RustSec database; the database revision must match.
+
+The artifact retains the supplemental manifest, lock, policy, metadata,
+actual audit and inventory, and combined coverage report. CI rejects a
+changed filtered set, altered package identity, missing or inconsistent
+coverage or supplemental audit warnings/errors. This assesses locked
+packages, not a product build or approval of D2 adoption. The yanked
+SBOM-tool dependency and owner certificate-data license decision remain
+separate gates.
