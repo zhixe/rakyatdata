@@ -85,7 +85,10 @@ jobs:
           set -euo pipefail
           evidence="$RUNNER_TEMP/d2-evidence"
           CARGO_NET_OFFLINE=true cargo +1.100.1 cyclonedx --format json --spec-version 1.5 --all --target all
-          cp bom.json "$evidence/sbom.cdx.json"
+          # The tool may add a format-specific suffix; require exactly one JSON output.
+          mapfile -d '' -t boms < <(find . -maxdepth 1 -type f -name '*.json' -print0)
+          test "${#boms[@]}" -eq 1
+          cp "${boms[0]}" "$evidence/sbom.cdx.json"
           python3 - "$evidence" <<'PY'
           import json
           import pathlib
@@ -120,7 +123,7 @@ jobs:
           set -euo pipefail
           evidence="$RUNNER_TEMP/d2-evidence"
           status=0
-          cargo +1.100.1 deny --manifest-path Cargo.toml --metadata-path "$evidence/metadata.json" --format json --log-level info check --config deny.toml advisories licenses sources 2>&1 | tee "$evidence/audit.jsonl" || status=$?
+          cargo +1.100.1 deny --manifest-path Cargo.toml --metadata-path "$evidence/metadata.json" --format json --log-level info --config deny.toml check advisories licenses sources 2>&1 | tee "$evidence/audit.jsonl" || status=$?
           # Record the actual fetched database revision, not a separately queried remote HEAD.
           find "$RUNNER_TEMP/d2-advisory-dbs" -type f -name HEAD -print0 |
             while IFS= read -r -d '' head; do
