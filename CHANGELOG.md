@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 2026-12-07: Add a loopback-only synthetic DEV catalogue API with
+  `GET /v1/datasets/{id}`, a runnable Rust entry point, and HTTP response
+  tests. Advance the workspace version to `0.1.0-dev.2` (issue #74).
+
 - 2026-12-07: Ignore local environment files with any .env prefix while
   keeping .env.example available to contributors (issue #72).
 

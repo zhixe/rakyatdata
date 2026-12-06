@@ -1,0 +1,23 @@
+[package]
+name = "rakyatdata-api"
+description = "Synthetic loopback catalogue API for RakyatData development"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
+rakyatdata-core = { path = "../core" }
+serde = { version = "=1.0.229", default-features = false, features = ["derive"] }
+tokio = { version = "=1.54.1", default-features = false, features = ["macros", "net", "rt"] }
+url = { version = "=2.5.9", default-features = false }
+
+[dev-dependencies]
+serde_json = "=1.0.154"
+tower = { version = "0.5", default-features = false, features = ["util"] }
+
+[lints]
+workspace = true

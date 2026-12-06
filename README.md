@@ -4,7 +4,7 @@
 
 An independent open-source initiative to unify official Malaysian open data through a Rust-powered, standardized and versioned API.
 
-> Status: initial DEV workspace. Synthetic-only implementation approved; CI acceptance pending. No live API or installable runtime yet. Not an official government service.
+> Status: synthetic-only DEV. The catalogue metadata endpoint runs on loopback with fixture data. RakyatData is an independent project.
 
 ## Start here
 
@@ -22,6 +22,28 @@ Official sources → bounded ingestion → immutable source files → validated 
 Read the [engineering blueprint](docs/system-architecture.md) for source evidence, architecture, contracts, security and acceptance gates. See [contributing](CONTRIBUTING.md) and [security](SECURITY.md).
 
 Software license: Apache-2.0 (see [LICENSE](LICENSE)). Source datasets retain their individual licenses.
+
+## Run the synthetic catalogue endpoint
+
+Start the server from the RakyatData repository root:
+
+```sh
+cargo run --locked -p rakyatdata-api
+```
+
+Look up the fixture in a second terminal:
+
+```sh
+curl http://127.0.0.1:3000/v1/datasets/synthetic_catalogue
+```
+
+Use `-- --port <port>` to change the port. The server always binds to `127.0.0.1`.
+A known fixture returns dataset metadata with a null current version. Malformed
+and unknown IDs return HTTP 400 and 404. Unavailable or invalid metadata returns a
+redacted HTTP 503. Responses use `Cache-Control: no-store` and include a request ID.
+This DEV slice uses the dataset and problem shapes from the
+[draft contract](contracts/openapi.yaml). Hosted authentication, rate limiting,
+database access and live data connectors remain future work.
 
 ## DEV checks
 
