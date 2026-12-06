@@ -23,11 +23,10 @@ jobs:
         run: |
           rustup toolchain install 1.95.0 --profile minimal --component rustfmt --component clippy
           rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
-      - name: Resolve isolated candidate graph once
+      - name: Verify committed isolated candidate graph
         working-directory: tests/fixtures/d2-transport
         run: |
           set -euo pipefail
-          cargo +1.95.0 generate-lockfile
           cargo +1.95.0 fetch --locked
           sha256sum Cargo.lock
           cat Cargo.lock
@@ -48,5 +47,5 @@ jobs:
             python3 tests/fixtures/d2-transport/run.py "$toolchain"
             RUSTDOCFLAGS="-D warnings" cargo +"$toolchain" doc --locked --offline --manifest-path "$manifest" --no-deps
           done
-      - name: Verify product lockfile unchanged
-        run: git diff --exit-code -- Cargo.lock Cargo.toml crates
+      - name: Verify fixture and product lockfiles unchanged
+        run: git diff --exit-code -- Cargo.lock Cargo.toml crates tests/fixtures/d2-transport/Cargo.lock

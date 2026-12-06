@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained the exact CI-tested D2 fixture lockfile and switched fixture CI
+  to locked resolution on both supported Rust toolchains. Product dependencies
+  remain unchanged; advisory, license and product adoption gates remain open.
+
 - Added an isolated D2 dependency compatibility fixture and path-filtered CI
   experiment; product dependencies are unchanged and adoption remains gated.
 
