@@ -125,10 +125,9 @@ jobs:
           status=0
           cargo +1.100.1 deny --manifest-path Cargo.toml --metadata-path "$evidence/metadata.json" --format json --log-level info --config deny.toml check advisories licenses sources 2>&1 | tee "$evidence/audit.jsonl" || status=$?
           # Record the actual fetched database revision, not a separately queried remote HEAD.
-          find "$RUNNER_TEMP/d2-advisory-dbs" -type f -name HEAD -print0 |
-            while IFS= read -r -d '' head; do
-              git --git-dir="$(dirname "$head")" rev-parse HEAD
-            done | tee "$evidence/advisory-db-revision.txt"
+          mapfile -d '' -t dbs < <(find "$RUNNER_TEMP/d2-advisory-dbs" -mindepth 1 -maxdepth 1 -type d -print0)
+          test "${#dbs[@]}" -eq 1
+          git -C "${dbs[0]}" rev-parse --verify HEAD | tee "$evidence/advisory-db-revision.txt"
           test -s "$evidence/advisory-db-revision.txt"
           exit "$status"
       - name: Verify fixture and product graph unchanged
