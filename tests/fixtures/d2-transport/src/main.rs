@@ -1,6 +1,6 @@
 //! Disposable Reqwest compatibility probe, not a product transport.
-use reqwest::{Certificate, Client, Response};
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
+use reqwest::{Certificate, Client, Response};
 use std::{
     collections::VecDeque,
     error::Error,
@@ -122,7 +122,8 @@ impl Resolve for FixtureResolver {
             if hostname != allowed_host {
                 return Err(io::Error::other("fixture resolver rejected hostname").into());
             }
-            let answer = answer.ok_or_else(|| io::Error::other("fixture resolver has no answer"))?;
+            let answer =
+                answer.ok_or_else(|| io::Error::other("fixture resolver has no answer"))?;
             if answer.is_empty() || answer.iter().any(|peer| *peer != allowed_peer) {
                 return Err(io::Error::other("fixture resolver rejected answer set").into());
             }
@@ -231,7 +232,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let mut resolved_bytes = 0;
     read_limited(response, 8, &mut resolved_bytes).await?;
     assert_eq!(resolved_bytes, 4);
-    assert_eq!(resolver.lookups.lock().expect("fixture lookup lock").len(), 1);
+    assert_eq!(
+        resolver.lookups.lock().expect("fixture lookup lock").len(),
+        1
+    );
     assert_eq!(
         resolver.lookups.lock().expect("fixture lookup lock")[0],
         host
@@ -257,20 +261,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let empty_client = resolver_client(Arc::clone(&empty), root.clone())?;
     assert!(empty_client.get(format!("{url}/ok")).send().await.is_err());
     assert_eq!(empty.lookups.lock().expect("fixture lookup lock").len(), 1);
-    assert_eq!(
-        empty.lookups.lock().expect("fixture lookup lock")[0],
-        host
-    );
+    assert_eq!(empty.lookups.lock().expect("fixture lookup lock")[0], host);
 
     let unapproved = SocketAddr::from(([192, 0, 2, 10], 0));
     let mixed = Arc::new(FixtureResolver::new(host, peer, [vec![peer, unapproved]]));
     let mixed_client = resolver_client(Arc::clone(&mixed), root.clone())?;
     assert!(mixed_client.get(format!("{url}/ok")).send().await.is_err());
     assert_eq!(mixed.lookups.lock().expect("fixture lookup lock").len(), 1);
-    assert_eq!(
-        mixed.lookups.lock().expect("fixture lookup lock")[0],
-        host
-    );
+    assert_eq!(mixed.lookups.lock().expect("fixture lookup lock")[0], host);
     println!("unknown hostname, empty and mixed DNS answers: rejected");
 
     // A fresh client receives a changed answer for the same hostname.
@@ -288,7 +286,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let second = resolver_client(Arc::clone(&rebinding), root)?;
     assert!(second.get(format!("{url}/ok")).send().await.is_err());
     assert_eq!(
-        rebinding.lookups.lock().expect("fixture lookup lock").as_slice(),
+        rebinding
+            .lookups
+            .lock()
+            .expect("fixture lookup lock")
+            .as_slice(),
         [host.to_owned(), host.to_owned()]
     );
     println!("changed DNS answer across fresh clients: rejected");
