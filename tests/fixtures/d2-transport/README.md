@@ -39,3 +39,24 @@ graph unification, full advisory/license/SBOM acceptance and source
 activation remain gates. The original evidence does not establish these
 claims. Rollback: revert this retention change to restore the temporary
 resolution experiment. See [acceptance proposal](../../../docs/d2-transport-acceptance.md).
+
+## Dependency acceptance screening
+
+The isolated audit job installs cargo-deny 0.22.3 and cargo-cyclonedx 0.5.10
+with locked tool dependencies on Rust 1.100.1. It records the exact fixture
+lock hash, graph metadata, tool versions, source revision, fetched RustSec DB
+revision, audit diagnostics and CycloneDX 1.5 JSON SBOM. The SBOM is generated
+for all targets; package coverage is checked against the lockfile. Source
+and advisory checks reject unknown registries or Git sources, yanked versions,
+and applicable unmaintained/unsound advisories; there are no advisory ignores.
+The candidate license allowlist is fixture-specific, with a narrow exception
+for the certificate data crate webpki-root-certs 1.0.12. Automated license
+screening is not legal clearance or permission to redistribute software.
+Review licensing notices and all findings before product adoption.
+
+The CI artifact is retained for 14 days; inspect it along with the job logs.
+A failed audit or missing evidence blocks adoption, even if compilation passes.
+No product graph or production deployment is authorized by this job.
+
+Tool references: [cargo-deny](https://docs.rs/cargo-deny/0.22.3/cargo_deny/),
+[cargo-cyclonedx](https://docs.rs/crate/cargo-cyclonedx/0.5.10).

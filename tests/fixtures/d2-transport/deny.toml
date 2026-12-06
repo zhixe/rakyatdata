@@ -1,0 +1,23 @@
+# Candidate fixture screening policy, not product dependency approval.
+[advisories]
+db-urls = ["https://github.com/RustSec/advisory-db"]
+db-path = "$RUNNER_TEMP/d2-advisory-dbs"
+yanked = "deny"
+unmaintained = "all"
+unsound = "all"
+ignore = []
+
+[licenses]
+include-dev = true
+include-build = true
+confidence-threshold = 0.95
+allow = ["Apache-2.0", "MIT", "ISC", "BSD-3-Clause", "Unicode-3.0"]
+# Data-only certificate bundle in the observed fixture metadata.
+# Owner must review redistribution obligations before product adoption.
+exceptions = [{ crate = "webpki-root-certs@=1.0.12", allow = ["CDLA-Permissive-2.0"] }]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
