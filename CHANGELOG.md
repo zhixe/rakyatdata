@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added an isolated D2 dependency compatibility fixture and path-filtered CI
+  experiment; product dependencies are unchanged and adoption remains gated.
+
 - Added a synthetic DEV outbox snapshot-isolation regression using a bounded
   PostgreSQL relation-lock barrier to interleave a commit between reader
   queries. No runtime or schema changes. PR #56 passed both Rust lanes and
