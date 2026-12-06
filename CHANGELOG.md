@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added exact screened-package inventory and reconciliation against the D2
+  fixture lock graph, retaining filtered identities without approving adoption.
+
 - Added isolated D2 dependency advisory, license, source and SBOM screening
   with pinned tooling and retained CI evidence; product adoption stays gated.
 

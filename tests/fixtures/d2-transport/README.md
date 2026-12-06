@@ -60,3 +60,21 @@ No product graph or production deployment is authorized by this job.
 
 Tool references: [cargo-deny](https://docs.rs/cargo-deny/0.22.3/cargo_deny/),
 [cargo-cyclonedx](https://docs.rs/crate/cargo-cyclonedx/0.5.10).
+
+## Audit coverage reconciliation
+
+PR #60's successful run 47639097503 retained all 139 lockfile entries in
+its SBOM but cargo-deny gathered only 136. The audit now records its
+actual filtered-package diagnostics (debug level) and per-crate JSON
+inventory using the same metadata and config. An exact name/version set
+difference and count reconciliation is retained as `audit-coverage.json`;
+unexpected identities, ambiguous identities or disagreement between the
+check and inventory fail CI. A reconciled nonempty filtered set remains
+an adoption blocker, not a security clearance. No policy exceptions or
+product dependencies change.
+
+The inventory and filtered log formats are verified against pinned
+[cargo-deny 0.22.3 list implementation](https://github.com/EmbarkStudios/cargo-deny/blob/0.22.3/src/licenses.rs)
+and [graph collection](https://github.com/EmbarkStudios/cargo-deny/blob/0.22.3/src/cargo-deny/common.rs).
+The prior tool-install warning for yanked xml-rs 0.8.19 in cargo-cyclonedx's
+own lockfile and the certificate-data license review also remain open.
