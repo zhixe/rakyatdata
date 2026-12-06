@@ -138,6 +138,11 @@ jobs:
           cargo +1.100.1 metadata --locked --offline --format-version 1 > "$evidence/metadata.json"
           sha256sum Cargo.lock | tee "$evidence/lock-sha256.txt"
           cp Cargo.lock deny.toml "$evidence/"
+      - name: Verify certificate-data license provenance
+        run: |
+          set -euo pipefail
+          python3 test-certificate-license-evidence.py
+          python3 capture-certificate-license-evidence.py Cargo.lock ../../../Cargo.lock "$RUNNER_TEMP/d2-evidence/certificate-licenses"
       - name: Generate all-target CycloneDX SBOM and verify coverage
         run: |
           set -euo pipefail

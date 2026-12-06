@@ -118,3 +118,45 @@ Registry evidence: [cargo-cyclonedx](https://github.com/rust-lang/crates.io-inde
 [cyclonedx-bom](https://github.com/rust-lang/crates.io-index/blob/master/cy/cl/cyclonedx-bom),
 [xml-rs](https://github.com/rust-lang/crates.io-index/blob/master/xm/l-/xml-rs).
 Rollback: revert this change; the original tool yank is again an open gate.
+
+## Certificate-data license evidence (issue #64)
+
+The candidate lock contains `webpki-root-certs 1.0.12` (full X.509 root
+certificates). The existing product lock separately contains `webpki-roots
+1.0.12` (trust-anchor data). Both exact registry checksums are pinned by their
+respective locks and matched against the public crates.io index. The audit
+step verifies both archives against the locked checksums and declared
+CDLA-Permissive-2.0 package licenses. Only the bundled license and README
+documents and their SHA-256 inventory are retained under
+`certificate-licenses/`; no certificate datasets or crate archives are
+published in the evidence artifact.
+
+The [CDLA-Permissive-2.0 agreement, section 2.1](https://cdla.dev/permissive-2.0/)
+requires making the agreement text available with shared data. The
+[CCADB usage terms](https://www.ccadb.org/rootstores/usage) additionally
+state attribution requirements for redistribution and derived works and
+restrict endorsement using contributor names/trademarks. The upstream
+[rustls certificate-data repository](https://github.com/rustls/webpki-roots)
+identifies CCADB as its data source. Treat these as obligations to review,
+not a legal opinion or blanket license acceptance.
+
+Before any candidate adoption or distribution, the owner must review
+the exact archived license evidence, decide whether the data is present
+in the binary/container/package or other distribution, and approve the
+notice packaging. Conservatively include the full bundled agreement and
+CCADB attribution with any artifact containing either package's data;
+retain upstream notices and avoid implied endorsement. Verify actual
+distribution contents and the license/notice inventory in release CI,
+including source distributions if they contain certificate data, before
+STG/PROD promotion. Do not treat a dependency scanner pass, SBOM, or mere
+README link as proof that a release includes the notices. The existing
+product crate requires the same assessment before distribution; this
+change does not modify product dependencies or release packaging.
+Version or checksum changes fail this evidence collection until reviewed.
+If the owner does not accept the obligations, reevaluate the dependency
+and trust-store design separately without weakening TLS.
+
+Registry records: [candidate](https://github.com/rust-lang/crates.io-index/blob/master/we/bp/webpki-root-certs),
+[existing product](https://github.com/rust-lang/crates.io-index/blob/master/we/bp/webpki-roots).
+Rollback: revert the evidence-collection change; the owner licensing and
+release gates remain open.

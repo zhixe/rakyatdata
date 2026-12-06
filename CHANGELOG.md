@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added exact locked certificate-data archive license evidence and documented
+  owner notice/distribution review gates for D2 and the existing product crate.
+  No dependency changes or release authorization (issue #64).
+
 - Pinned the SBOM generator archive and corrected its isolated tool lock from
   yanked xml-rs 0.8.19 to 0.8.29, retaining both locks and install evidence.
   No fixture or product dependency changes.
