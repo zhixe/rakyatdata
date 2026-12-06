@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added isolated supplemental screening of the three filtered Serde packages
+  with exact lockfile identity checks and combined audit evidence.
+
 - Added exact screened-package inventory and reconciliation against the D2
   fixture lock graph, retaining filtered identities without approving adoption.
 
