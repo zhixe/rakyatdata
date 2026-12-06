@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added a synthetic D2 shared whole-chain deadline regression across two
+  controlled HTTPS redirects and a drip-fed body, with a positive control
+  and partial-body deadline evidence. No product changes (issue #66).
+
 - Added exact locked certificate-data archive license evidence and documented
   owner notice/distribution review gates for D2 and the existing product crate.
   No dependency changes or release authorization (issue #64).

@@ -8,7 +8,8 @@ committed fixture lockfile with `--locked` on both exact Rust toolchains,
 prints its digest and graph evidence, and verifies neither lockfile changed.
 It exercises real loopback TLS with a disposable CA, a pinned hostname/peer,
 trust and hostname failures, disabled redirects, ambient proxy rejection,
-streamed byte limits, truncation and a stalled response. Fixture keys are
+streamed byte limits, truncation, a stalled response and a bounded shared
+deadline across controlled redirect hops and a drip-fed body. Fixture keys are
 generated and removed inside a temporary directory; no external endpoint
 is requested.
 
@@ -34,7 +35,7 @@ python3 tests/fixtures/d2-transport/run.py 1.100.1
 
 Future graph changes require explicit review and new evidence. This is not
 the D2 adapter or approval of product dependencies. Safe arbitrary DNS,
-general redirect handling, whole-chain deadlines, spool integration, product
+general redirect handling, DNS/connect/header deadline coverage, spool integration, product
 graph unification, full advisory/license/SBOM acceptance and source
 activation remain gates. The original evidence does not establish these
 claims. Rollback: revert this retention change to restore the temporary
@@ -160,3 +161,23 @@ Registry records: [candidate](https://github.com/rust-lang/crates.io-index/blob/
 [existing product](https://github.com/rust-lang/crates.io-index/blob/master/we/bp/webpki-roots).
 Rollback: revert the evidence-collection change; the owner licensing and
 release gates remain open.
+
+## Shared whole-chain deadline (issue #66)
+
+The loopback server delays two exact redirect hops by 700 ms each, then
+sends seven body bytes 400 ms apart (2.4 s total body delay). The existing
+1 s read-idle and 8 s default client request limits are unchanged; the
+new chain explicitly sets a 3 s per-request timeout in both cases. The probe follows
+only these hard-coded same-origin targets, checks the peer for every response,
+and wraps both manual hops and the bounded body read in one Tokio monotonic
+absolute deadline. The 8 s control must receive all seven bytes; the 3 s case
+must expire at the outer deadline after receiving a nonempty strict prefix.
+An inner HTTP/TLS/read error or a complete or empty body fails the regression.
+The positive control proves each hop fits the 3 s per-request budget,
+while the combined chain does not fit the 3 s shared budget. The fixture logs actual byte counts rather than assuming the
+client reached the body. No receipt or result is published on failure.
+
+This is isolated evidence for composing a shared deadline across synthetic
+HTTPS hops and body reads, not proof of arbitrary DNS, redirect validation,
+production deadline configuration, or spool cancellation. No new dependencies,
+network destinations or runtime changes. Rollback: revert the fixture change.

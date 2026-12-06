@@ -14,9 +14,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
     """Serve bounded synthetic response cases; no external network access."""
 
     def do_GET(self):
-        if self.path == "/redirect":
+        redirects = {
+            "/redirect": "/ok",
+            "/deadline-redirect": "/deadline-next",
+            "/deadline-next": "/deadline-drip",
+        }
+        if self.path in redirects:
+            if self.path != "/redirect":
+                time.sleep(0.7)
             self.send_response(302)
-            self.send_header("Location", "/ok")
+            self.send_header("Location", redirects[self.path])
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
@@ -25,6 +32,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             "/oversized": (b"x" * 16, 16),
             "/truncated": (b"xx", 4),
             "/slow": (b"data", 4),
+            "/deadline-drip": (b"abcdefg", 7),
         }
         if self.path not in bodies:
             self.send_error(404)
@@ -36,7 +44,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path == "/slow":
             time.sleep(3)
         try:
-            self.wfile.write(body)
+            if self.path == "/deadline-drip":
+                for index, byte in enumerate(body):
+                    if index:
+                        time.sleep(0.4)
+                    self.wfile.write(bytes([byte]))
+                    self.wfile.flush()
+            else:
+                self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError, ssl.SSLError):
             pass
 
