@@ -66,7 +66,65 @@ jobs:
           set -euo pipefail
           rustup toolchain install 1.100.1 --profile minimal
           cargo +1.100.1 install --locked --version '=0.22.3' cargo-deny
-          cargo +1.100.1 install --locked --version '=0.5.10' cargo-cyclonedx
+          # Pin the published source archive and replace only the yanked XML dependency.
+          evidence="$RUNNER_TEMP/d2-evidence"
+          tool="$RUNNER_TEMP/d2-sbom-tool"
+          mkdir -p "$evidence/sbom-tool" "$tool"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --retry 3 --max-time 120 \
+            https://static.crates.io/crates/cargo-cyclonedx/cargo-cyclonedx-0.5.10.crate \
+            -o "$tool/source.crate"
+          echo "705522d9b1837be5dfdd3829791140a85cbba18f64b9af577c932bbbe5dbdba7  $tool/source.crate" | sha256sum --check
+          sha256sum "$tool/source.crate" > "$evidence/sbom-tool/source-sha256.txt"
+          python3 - "$tool" "$evidence/sbom-tool" <<'PY'
+          import pathlib
+          import sys
+          import tarfile
+          import tomllib
+
+          tool, evidence = map(pathlib.Path, sys.argv[1:])
+          with tarfile.open(tool / "source.crate", "r:gz") as archive:
+              archive.extractall(tool, filter="data")
+          source = tool / "cargo-cyclonedx-0.5.10"
+          manifest = tomllib.loads((source / "Cargo.toml").read_text())
+          if (manifest["package"]["name"], manifest["package"]["version"]) != ("cargo-cyclonedx", "0.5.10"):
+              raise SystemExit("unexpected SBOM generator source identity")
+          lock = source / "Cargo.lock"
+          original = lock.read_text()
+          expected = {
+              "name": "xml-rs",
+              "version": "0.8.19",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "0fcb9cbac069e033553e8bb871be2fbdffcab578eb25bd0f7c508cedc6dcd75a",
+          }
+          updated = dict(expected, version="0.8.29",
+                         checksum="e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7")
+          parsed = tomllib.loads(original)
+          entries = [p for p in parsed["package"] if p["name"] == "xml-rs"]
+          if entries != [expected]:
+              raise SystemExit("unexpected upstream XML dependency; review tool lock")
+          # Both releases have no dependencies; the published 0.9.0 BOM library allows ^0.8.16.
+          def block(package):
+              return "\n".join(f'{key} = "{value}"' for key, value in package.items())
+          old, new = block(expected), block(updated)
+          if original.count(old) != 1:
+              raise SystemExit("unexpected lockfile serialization")
+          patched = original.replace(old, new)
+          parsed["package"][parsed["package"].index(expected)] = updated
+          if tomllib.loads(patched) != parsed:
+              raise SystemExit("tool lock changed outside the approved XML replacement")
+          (evidence / "upstream.Cargo.lock").write_text(original)
+          lock.write_text(patched)
+          (evidence / "patched.Cargo.lock").write_text(patched)
+          PY
+          source="$tool/cargo-cyclonedx-0.5.10"
+          cargo +1.100.1 fetch --locked --manifest-path "$source/Cargo.toml" 2>&1 | tee "$evidence/sbom-tool/fetch.log"
+          cargo +1.100.1 install --locked --path "$source" 2>&1 | tee "$evidence/sbom-tool/install.log"
+          cmp "$source/Cargo.lock" "$evidence/sbom-tool/patched.Cargo.lock"
+          if grep -Ei '(^| )warning:.*yanked' "$evidence/sbom-tool/"*.log; then
+            echo "Yanked SBOM tool dependency requires review" >&2
+            exit 1
+          fi
       - name: Capture locked registry graph
         id: graph
         run: |
