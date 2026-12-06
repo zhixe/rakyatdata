@@ -323,4 +323,97 @@ async fn ordered_reader_and_privileges() {
     let page = reader.read_after(tail, 1).await.unwrap();
     assert_eq!(page.events.len(), 1);
     assert_eq!(page.events[0].sequence, tail + 1);
+
+    // Hold the outbox relation lock while committing a synthetic next event.
+    // The reader can capture its counter snapshot, but must wait before it
+    // can read the outbox. READ COMMITTED would observe the new event after
+    // the lock is released; REPEATABLE READ must keep the original snapshot.
+    let before = tail + 2;
+    let next = before + 1;
+    let mut snapshot_barrier = owner.begin().await.unwrap();
+    let blocker: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *snapshot_barrier)
+        .await
+        .unwrap();
+    sqlx::query("LOCK TABLE rakyatdata.event_outbox IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *snapshot_barrier)
+        .await
+        .unwrap();
+    // Copy a real synthetic publication's metadata and adjust its event ID
+    // and sequence. This owner-only fixture is not a product writer.
+    let inserted = sqlx::query(
+        "INSERT INTO rakyatdata.event_outbox
+             (sequence, event_id, dataset_id, version_id, previous_version_id,
+              generation, schema_fingerprint, changed_at, reason, logical_manifest_url, payload)
+         SELECT $1, $2, dataset_id, version_id, previous_version_id,
+                $3, schema_fingerprint, changed_at, reason, logical_manifest_url,
+                payload || jsonb_build_object('event_id', $2::text)
+         FROM rakyatdata.event_outbox
+         WHERE sequence = $4",
+    )
+    .bind(next)
+    .bind("event-snapshot-barrier")
+    .bind(1002_i64)
+    .bind(tail)
+    .execute(&mut *snapshot_barrier)
+    .await
+    .unwrap();
+    assert_eq!(inserted.rows_affected(), 1);
+    sqlx::query(
+        "UPDATE rakyatdata.event_counter
+         SET last_sequence = $1
+         WHERE singleton_id = 1",
+    )
+    .bind(next)
+    .execute(&mut *snapshot_barrier)
+    .await
+    .unwrap();
+
+    let observe_and_commit = async {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                // Require the actual reader's ungranted outbox relation lock
+                // and the exact blocker, not merely an arbitrary lock wait.
+                let waiting: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (
+                         SELECT 1
+                         FROM pg_locks l
+                         JOIN pg_stat_activity a ON a.pid = l.pid
+                         WHERE a.datname = current_database()
+                           AND a.usename = 'event_reader'
+                           AND l.locktype = 'relation'
+                           AND l.relation = 'rakyatdata.event_outbox'::regclass
+                           AND l.mode = 'AccessShareLock'
+                           AND NOT l.granted
+                           AND $1 = ANY(pg_blocking_pids(a.pid))
+                     )",
+                )
+                .bind(blocker)
+                .fetch_one(&owner)
+                .await
+                .unwrap();
+                if waiting {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("reader must wait on outbox after reading counter");
+        snapshot_barrier.commit().await.unwrap();
+    };
+    let (during, ()) = tokio::time::timeout(Duration::from_secs(20), async {
+        tokio::join!(reader.read_after(before, 10), observe_and_commit)
+    })
+    .await
+    .expect("snapshot reader and barrier must complete");
+    let during = during.unwrap();
+    assert!(during.events.is_empty(), "reader snapshot changed");
+    assert_eq!(during.next_cursor, before);
+    assert_eq!(reader.tail().await.unwrap(), next);
+    let after = reader.read_after(before, 10).await.unwrap();
+    assert_eq!(after.events.len(), 1);
+    assert_eq!(after.events[0].sequence, next);
+    assert_eq!(after.events[0].event_id, "event-snapshot-barrier");
+    assert_eq!(after.next_cursor, next);
 }
