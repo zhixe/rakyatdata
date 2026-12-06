@@ -5,3 +5,10 @@
 !.env.example
 __pycache__/
 *.pyc
+
+/AGENTS.md
+/.agents/
+/.codex/
+/.claude/
+/.workspace/
+/private-notes/

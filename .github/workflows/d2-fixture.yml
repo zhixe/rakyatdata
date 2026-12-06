@@ -2,7 +2,7 @@ name: D2 dependency experiment
 
 on:
   pull_request:
-    branches: [develop]
+    branches: [develop, dev]
     paths:
       - 'tests/fixtures/d2-transport/**'
       - '.github/workflows/d2-fixture.yml'

@@ -2,9 +2,9 @@ name: Rust DEV checks
 
 on:
   pull_request:
-    branches: [develop]
+    branches: [develop, dev]
   push:
-    branches: [develop]
+    branches: [develop, dev]
 
 permissions:
   contents: read
