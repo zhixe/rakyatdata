@@ -2,11 +2,7 @@
 use reqwest::{Certificate, Client, Response};
 use std::{error::Error, io, net::SocketAddr, time::Duration};
 
-fn client(
-    host: &str,
-    peer: SocketAddr,
-    root: Certificate,
-) -> Result<Client, reqwest::Error> {
+fn client(host: &str, peer: SocketAddr, root: Certificate) -> Result<Client, reqwest::Error> {
     Client::builder()
         .https_only(true)
         .http1_only()
