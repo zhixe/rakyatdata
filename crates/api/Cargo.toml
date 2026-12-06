@@ -9,7 +9,8 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
+axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
+percent-encoding = "=2.3.2"
 rakyatdata-core = { path = "../core" }
 serde = { version = "=1.0.229", default-features = false, features = ["derive"] }
 tokio = { version = "=1.54.1", default-features = false, features = ["macros", "net", "rt"] }

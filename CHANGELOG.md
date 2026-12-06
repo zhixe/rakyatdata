@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 2026-12-07: Add a synthetic DEV catalogue list with agency, enabled-state
+  and limit filters. The single-page response has a null next cursor.
+  Advance the workspace version to `0.1.0-dev.3` (issue #76).
+
 - 2026-12-07: Add a loopback-only synthetic DEV catalogue API with
   `GET /v1/datasets/{id}`, a runnable Rust entry point, and HTTP response
   tests. Advance the workspace version to `0.1.0-dev.2` (issue #74).
