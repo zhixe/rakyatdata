@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added isolated D2 custom resolver tests for exact loopback allowlisting,
+  unknown and empty results, mixed answers and a changed answer across fresh
+  clients. Product resolver integration remains unapproved (issue #68).
+
 - Added a synthetic D2 shared whole-chain deadline regression across two
   controlled HTTPS redirects and a drip-fed body, with a positive control
   and partial-body deadline evidence. No product changes (issue #66).

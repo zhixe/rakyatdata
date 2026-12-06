@@ -181,3 +181,21 @@ This is isolated evidence for composing a shared deadline across synthetic
 HTTPS hops and body reads, not proof of arbitrary DNS, redirect validation,
 production deadline configuration, or spool cancellation. No new dependencies,
 network destinations or runtime changes. Rollback: revert the fixture change.
+
+
+## Fail-closed custom resolver (issue #68)
+
+The isolated probe also exercises Reqwest 0.13.5's custom `Resolve` hook.
+Its scripted resolver accepts only the exact synthetic hostname and complete
+answer sets containing only the exact loopback TLS peer. It rejects empty
+answers, any mixed safe/prohibited set, unlisted hostnames, and a changed
+answer on a fresh client before returning addresses to Reqwest. The positive
+case proves the selected peer and successful TLS body. The negative cases
+assert the custom resolver was invoked for the requested hostname; it never
+delegates to system DNS. The prohibited answer uses TEST-NET and is never
+passed to the connector.
+
+This is an isolated resolver-boundary contract test, not production resolver
+integration or proof that a real DNS implementation is safe. It does not add
+a DNS library, external DNS, network endpoint, dependency or product change.
+The product D1 policy remains pure and unconnected to this candidate client.
