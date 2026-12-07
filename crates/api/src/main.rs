@@ -41,9 +41,16 @@ const FIXTURE_AGENCY: PublicAgency = PublicAgency {
 static NEXT_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Serialize)]
-struct DatasetEnvelope<'a> {
-    data: PublicDataset,
+struct DetailEnvelope<'a, T> {
+    data: T,
     request_id: &'a str,
+}
+
+#[derive(Serialize)]
+struct Freshness {
+    status: &'static str,
+    retrieved_at: Option<String>,
+    source_published_at: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -200,6 +207,7 @@ fn router<R: CatalogueReader + Send + 'static>(reader: R) -> Router {
         .route("/v1/agencies", get(list_agencies))
         .route("/v1/datasets", get(list_datasets::<R>))
         .route("/v1/datasets/{id}", get(dataset::<R>))
+        .route("/v1/datasets/{id}/freshness", get(freshness::<R>))
         .with_state(Arc::new(reader))
 }
 
@@ -283,20 +291,47 @@ async fn dataset<R: CatalogueReader + Send>(
     path: Result<Path<String>, PathRejection>,
 ) -> Response {
     let request_id = next_request_id();
-    let result = match path {
-        Ok(Path(id)) => get_dataset(reader.as_ref(), &id)
-            .await
-            .and_then(PublicDataset::try_from),
-        Err(_) => Err(CatalogueError::InvalidIdentifier),
-    };
+    let result = read_dataset(reader.as_ref(), path)
+        .await
+        .and_then(PublicDataset::try_from);
+    respond_detail(result, &request_id)
+}
+
+async fn freshness<R: CatalogueReader + Send>(
+    State(reader): State<Arc<R>>,
+    path: Result<Path<String>, PathRejection>,
+) -> Response {
+    let request_id = next_request_id();
+    let result = read_dataset(reader.as_ref(), path)
+        .await
+        .and_then(|dataset| {
+            if dataset.dataset_id != FIXTURE_ID || dataset.enabled {
+                return Err(CatalogueError::Unavailable);
+            }
+
+            Ok(Freshness {
+                status: "unknown",
+                retrieved_at: None,
+                source_published_at: None,
+            })
+        });
+    respond_detail(result, &request_id)
+}
+
+async fn read_dataset<R: CatalogueReader>(
+    reader: &R,
+    path: Result<Path<String>, PathRejection>,
+) -> Result<CatalogueDataset, CatalogueError> {
+    let Path(id) = path.map_err(|_| CatalogueError::InvalidIdentifier)?;
+    get_dataset(reader, &id).await
+}
+
+fn respond_detail<T: Serialize>(result: Result<T, CatalogueError>, request_id: &str) -> Response {
     respond(
         result
-            .map(|data| DatasetEnvelope {
-                data,
-                request_id: &request_id,
-            })
+            .map(|data| DetailEnvelope { data, request_id })
             .map_err(ApiError::from),
-        &request_id,
+        request_id,
     )
 }
 
@@ -419,6 +454,29 @@ mod tests {
         assert_ne!(body["request_id"], again["request_id"]);
     }
 
+    #[tokio::test]
+    async fn returns_unknown_freshness_for_the_uningested_fixture() {
+        let app = router(SyntheticReader);
+        let uri = format!("/v1/datasets/{FIXTURE_ID}/freshness");
+        let (status, content_type, body) = request(app.clone(), &uri).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(content_type, "application/json");
+        assert_eq!(
+            body,
+            json!({
+                "data": {
+                    "status": "unknown",
+                    "retrieved_at": null,
+                    "source_published_at": null
+                },
+                "request_id": &body["request_id"]
+            })
+        );
+        let (_, _, again) = request(app, &uri).await;
+        assert_eq!(body["data"], again["data"]);
+        assert_ne!(body["request_id"], again["request_id"]);
+    }
+
     async fn assert_problem(
         app: Router,
         uri: &str,
@@ -458,6 +516,30 @@ mod tests {
         assert_problem(
             router(SyntheticReader),
             "/v1/datasets/missing",
+            StatusCode::NOT_FOUND,
+            "not-found",
+            "NOT_FOUND",
+            "Dataset not found",
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn freshness_distinguishes_invalid_and_missing_dataset_ids() {
+        for id in ["Invalid", "%FF"] {
+            assert_problem(
+                router(FailingReader),
+                &format!("/v1/datasets/{id}/freshness"),
+                StatusCode::BAD_REQUEST,
+                "invalid-request",
+                "INVALID_REQUEST",
+                "Invalid dataset identifier",
+            )
+            .await;
+        }
+        assert_problem(
+            router(SyntheticReader),
+            "/v1/datasets/missing/freshness",
             StatusCode::NOT_FOUND,
             "not-found",
             "NOT_FOUND",
@@ -673,6 +755,46 @@ mod tests {
     async fn redacts_storage_failures() {
         assert_unavailable(router(FailingReader), &format!("/v1/datasets/{FIXTURE_ID}")).await;
         assert_unavailable(router(FailingReader), "/v1/datasets").await;
+        assert_unavailable(
+            router(FailingReader),
+            &format!("/v1/datasets/{FIXTURE_ID}/freshness"),
+        )
+        .await;
+    }
+
+    struct UnexpectedFreshnessReader {
+        enabled: bool,
+    }
+
+    impl CatalogueReader for UnexpectedFreshnessReader {
+        async fn find_dataset(
+            &self,
+            id: DatasetId<'_>,
+        ) -> Result<Option<CatalogueDataset>, CatalogueUnavailable> {
+            let fixture_id = DatasetId::new(FIXTURE_ID).unwrap();
+            Ok(SyntheticReader
+                .find_dataset(fixture_id)
+                .await?
+                .map(|mut dataset| {
+                    dataset.dataset_id = id.as_str().to_owned();
+                    dataset.enabled = self.enabled;
+                    dataset
+                }))
+        }
+    }
+
+    #[tokio::test]
+    async fn freshness_does_not_project_enabled_or_other_existing_datasets() {
+        assert_unavailable(
+            router(UnexpectedFreshnessReader { enabled: true }),
+            &format!("/v1/datasets/{FIXTURE_ID}/freshness"),
+        )
+        .await;
+        assert_unavailable(
+            router(UnexpectedFreshnessReader { enabled: false }),
+            "/v1/datasets/another_dataset/freshness",
+        )
+        .await;
     }
 
     #[tokio::test]

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 2026-12-07: Report unknown freshness and null timestamps for the
+  never-retrieved synthetic DEV dataset. Advance the workspace version to
+  `0.1.0-dev.5` (issue #80).
+
 - 2026-12-07: Add loopback agency discovery for the synthetic DEV catalogue.
   The agency ID matches the dataset reference. Advance the workspace version
   to `0.1.0-dev.4` (issue #78).
