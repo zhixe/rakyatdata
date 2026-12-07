@@ -68,7 +68,7 @@ struct PublicAgency {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct AgencyQuery {
+struct PageQuery {
     #[serde(default = "default_page_limit")]
     limit: u16,
 }
@@ -151,6 +151,7 @@ struct Problem<'a> {
 
 enum ApiError {
     InvalidRequest(&'static str),
+    DatasetDisabled,
     NotFound,
     Unavailable,
 }
@@ -172,6 +173,12 @@ fn problem(error: ApiError, request_id: &str) -> Response {
             "urn:rakyatdata:problem:invalid-request",
             title,
             "INVALID_REQUEST",
+        ),
+        ApiError::DatasetDisabled => (
+            StatusCode::FORBIDDEN,
+            "urn:rakyatdata:problem:dataset-disabled",
+            "Dataset disabled",
+            "DATASET_DISABLED",
         ),
         ApiError::NotFound => (
             StatusCode::NOT_FOUND,
@@ -199,7 +206,7 @@ fn problem(error: ApiError, request_id: &str) -> Response {
         CONTENT_TYPE,
         HeaderValue::from_static("application/problem+json"),
     );
-    response
+    with_response_headers(response, request_id)
 }
 
 fn router<R: CatalogueReader + Send + 'static>(reader: R) -> Router {
@@ -209,6 +216,7 @@ fn router<R: CatalogueReader + Send + 'static>(reader: R) -> Router {
         .route("/v1/datasets", get(list_datasets::<R>))
         .route("/v1/datasets/{id}", get(dataset::<R>))
         .route("/v1/datasets/{id}/freshness", get(freshness::<R>))
+        .route("/v1/datasets/{id}/versions", get(versions::<R>))
         .with_state(Arc::new(reader))
 }
 
@@ -241,7 +249,7 @@ fn valid_query_encoding(raw: &str) -> bool {
 
 async fn list_agencies(
     RawQuery(raw): RawQuery,
-    query: Result<Query<AgencyQuery>, QueryRejection>,
+    query: Result<Query<PageQuery>, QueryRejection>,
 ) -> Response {
     let request_id = next_request_id();
     let result = match query {
@@ -329,6 +337,26 @@ async fn freshness<R: CatalogueReader + Send>(
     respond_detail(result, &request_id)
 }
 
+async fn versions<R: CatalogueReader + Send>(
+    State(reader): State<Arc<R>>,
+    path: Result<Path<String>, PathRejection>,
+    RawQuery(raw): RawQuery,
+    query: Result<Query<PageQuery>, QueryRejection>,
+) -> Response {
+    let request_id = next_request_id();
+    let error = match query {
+        Ok(Query(query)) if valid_page_query(query.limit, raw.as_deref()) => {
+            match read_dataset(reader.as_ref(), path).await {
+                Ok(dataset) if !dataset.enabled => ApiError::DatasetDisabled,
+                Ok(_) => ApiError::Unavailable,
+                Err(error) => error.into(),
+            }
+        }
+        _ => ApiError::InvalidRequest("Invalid version query"),
+    };
+    problem(error, &request_id)
+}
+
 async fn read_dataset<R: CatalogueReader>(
     reader: &R,
     path: Result<Path<String>, PathRejection>,
@@ -351,10 +379,13 @@ fn next_request_id() -> String {
 }
 
 fn respond<T: Serialize>(result: Result<T, ApiError>, request_id: &str) -> Response {
-    let mut response = match result {
-        Ok(data) => Json(data).into_response(),
+    match result {
+        Ok(data) => with_response_headers(Json(data).into_response(), request_id),
         Err(error) => problem(error, request_id),
-    };
+    }
+}
+
+fn with_response_headers(mut response: Response, request_id: &str) -> Response {
     let headers = response.headers_mut();
     headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(
@@ -411,16 +442,24 @@ mod tests {
     use super::*;
     use axum::{
         body::{Body, to_bytes},
-        http::{Request, response::Parts},
+        http::{
+            Request,
+            header::{ETAG, IF_NONE_MATCH, LAST_MODIFIED},
+            request::Builder,
+            response::Parts,
+        },
     };
     use serde_json::{Value, json};
     use tower::ServiceExt;
 
     async fn request_json(app: Router, uri: &str) -> (Parts, Value) {
+        send_json(app, Request::builder().uri(uri)).await
+    }
+
+    async fn send_json(app: Router, request: Builder) -> (Parts, Value) {
         let response = app
             .oneshot(
-                Request::builder()
-                    .uri(uri)
+                request
                     .header("x-request-id", "caller-request-id")
                     .body(Body::empty())
                     .unwrap(),
@@ -448,20 +487,20 @@ mod tests {
         )
     }
 
-    struct UnusedReader;
+    struct NeverReadCatalogue;
 
-    impl CatalogueReader for UnusedReader {
+    impl CatalogueReader for NeverReadCatalogue {
         async fn find_dataset(
             &self,
             _: DatasetId<'_>,
         ) -> Result<Option<CatalogueDataset>, CatalogueUnavailable> {
-            panic!("liveness must not read the catalogue");
+            panic!("request must not read the catalogue");
         }
     }
 
     #[tokio::test]
     async fn reports_process_liveness_without_reading_the_catalogue() {
-        let app = router(UnusedReader);
+        let app = router(NeverReadCatalogue);
         let (parts, body) = request_json(app.clone(), "/health").await;
         assert_eq!(parts.status, StatusCode::OK);
         assert_eq!(parts.headers[CONTENT_TYPE], "application/json");
@@ -804,11 +843,11 @@ mod tests {
         .await;
     }
 
-    struct UnexpectedFreshnessReader {
+    struct FixtureOverrideReader {
         enabled: bool,
     }
 
-    impl CatalogueReader for UnexpectedFreshnessReader {
+    impl CatalogueReader for FixtureOverrideReader {
         async fn find_dataset(
             &self,
             id: DatasetId<'_>,
@@ -828,15 +867,104 @@ mod tests {
     #[tokio::test]
     async fn freshness_does_not_project_enabled_or_other_existing_datasets() {
         assert_unavailable(
-            router(UnexpectedFreshnessReader { enabled: true }),
+            router(FixtureOverrideReader { enabled: true }),
             &format!("/v1/datasets/{FIXTURE_ID}/freshness"),
         )
         .await;
         assert_unavailable(
-            router(UnexpectedFreshnessReader { enabled: false }),
+            router(FixtureOverrideReader { enabled: false }),
             "/v1/datasets/another_dataset/freshness",
         )
         .await;
+    }
+
+    #[tokio::test]
+    async fn disabled_versions_are_forbidden_even_with_conditional_requests() {
+        let app = router(SyntheticReader);
+        for query in ["", "?limit=1", "?limit=1000"] {
+            let uri = format!("/v1/datasets/{FIXTURE_ID}/versions{query}");
+            let (parts, body) = send_json(
+                app.clone(),
+                Request::builder().uri(uri).header(IF_NONE_MATCH, "*"),
+            )
+            .await;
+            assert_eq!(parts.status, StatusCode::FORBIDDEN);
+            assert_eq!(parts.headers[CONTENT_TYPE], "application/problem+json");
+            assert!(!parts.headers.contains_key(ETAG));
+            assert!(!parts.headers.contains_key(LAST_MODIFIED));
+            assert_eq!(
+                body,
+                json!({
+                    "type": "urn:rakyatdata:problem:dataset-disabled",
+                    "title": "Dataset disabled",
+                    "status": 403,
+                    "code": "DATASET_DISABLED",
+                    "request_id": parts.headers["x-request-id"].to_str().unwrap()
+                })
+            );
+        }
+        assert_problem(
+            router(FixtureOverrideReader { enabled: false }),
+            "/v1/datasets/another_dataset/versions",
+            StatusCode::FORBIDDEN,
+            "dataset-disabled",
+            "DATASET_DISABLED",
+            "Dataset disabled",
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn versions_validate_queries_and_ids_before_reading() {
+        let app = router(NeverReadCatalogue);
+        for query in [
+            "limit=0",
+            "limit=1001",
+            "limit=1.5",
+            "limit=1&limit=2",
+            "limit=%FF",
+            "limit=10%zz",
+            "cursor=",
+            "cursor=opaque",
+            "unknown=private_value",
+        ] {
+            assert_problem(
+                app.clone(),
+                &format!("/v1/datasets/{FIXTURE_ID}/versions?{query}"),
+                StatusCode::BAD_REQUEST,
+                "invalid-request",
+                "INVALID_REQUEST",
+                "Invalid version query",
+            )
+            .await;
+        }
+        for id in ["Invalid", "%FF"] {
+            assert_problem(
+                app.clone(),
+                &format!("/v1/datasets/{id}/versions"),
+                StatusCode::BAD_REQUEST,
+                "invalid-request",
+                "INVALID_REQUEST",
+                "Invalid dataset identifier",
+            )
+            .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn versions_distinguish_missing_datasets_and_unavailable_version_storage() {
+        assert_problem(
+            router(SyntheticReader),
+            "/v1/datasets/missing/versions",
+            StatusCode::NOT_FOUND,
+            "not-found",
+            "NOT_FOUND",
+            "Dataset not found",
+        )
+        .await;
+        let uri = format!("/v1/datasets/{FIXTURE_ID}/versions");
+        assert_unavailable(router(FailingReader), &uri).await;
+        assert_unavailable(router(FixtureOverrideReader { enabled: true }), &uri).await;
     }
 
     #[tokio::test]

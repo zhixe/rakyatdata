@@ -39,6 +39,7 @@ curl 'http://127.0.0.1:3000/v1/datasets?agency_id=synthetic_agency&enabled=false
 curl http://127.0.0.1:3000/v1/datasets/synthetic_catalogue
 curl http://127.0.0.1:3000/v1/agencies
 curl http://127.0.0.1:3000/v1/datasets/synthetic_catalogue/freshness
+curl -i http://127.0.0.1:3000/v1/datasets/synthetic_catalogue/versions
 ```
 
 Use `-- --port <port>` to change the port. The server always binds to `127.0.0.1`.
@@ -55,7 +56,11 @@ supplied cursor, return HTTP 400. Malformed and unknown dataset IDs return
 HTTP 400 and 404, respectively. The agency list resolves the synthetic agency
 ID to its display name. It accepts the same `limit` range and returns a null
 next cursor. The synthetic dataset has never been retrieved or published, so
-its freshness status is `unknown` and both timestamps are null. An unavailable
+its freshness status is `unknown` and both timestamps are null. The dataset
+remains discoverable, and its versions route returns `403 DATASET_DISABLED`,
+including on conditional requests. The DEV route accepts the same `limit`
+range and rejects cursors. Version storage is outside this synthetic slice.
+An unavailable
 reader or invalid dataset metadata returns a redacted HTTP 503. Responses use
 `Cache-Control: no-store` and include a request ID.
 This DEV slice uses the dataset, agency, freshness and problem shapes from the
