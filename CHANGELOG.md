@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 2026-12-07: Apply the disabled-dataset error to synthetic record reads.
+  Advance the workspace version to `0.1.0-dev.9` (issue #88).
+
 - 2026-12-07: Apply the disabled-dataset error to synthetic schema and
   quality requests. Advance the workspace version to `0.1.0-dev.8`
   (issue #86).

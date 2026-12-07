@@ -81,6 +81,14 @@ struct SnapshotQuery {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct RecordQuery {
+    version: Option<String>,
+    #[serde(default = "default_page_limit")]
+    limit: u16,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ListQuery {
     enabled: Option<bool>,
     agency_id: Option<String>,
@@ -225,6 +233,7 @@ fn router<R: CatalogueReader + Send + 'static>(reader: R) -> Router {
         .route("/v1/datasets/{id}/versions", get(versions::<R>))
         .route("/v1/datasets/{id}/schema", get(snapshot_metadata::<R>))
         .route("/v1/datasets/{id}/quality", get(snapshot_metadata::<R>))
+        .route("/v1/datasets/{id}/records", get(records::<R>))
         .with_state(Arc::new(reader))
 }
 
@@ -244,6 +253,10 @@ fn default_page_limit() -> u16 {
 
 fn valid_page_query(limit: u16, raw: Option<&str>) -> bool {
     (1..=1000).contains(&limit) && raw.is_none_or(valid_query_encoding)
+}
+
+fn valid_snapshot_version(version: Option<&str>) -> bool {
+    version.is_none_or(|version| VersionId::new(version).is_ok())
 }
 
 fn valid_query_encoding(raw: &str) -> bool {
@@ -371,14 +384,30 @@ async fn snapshot_metadata<R: CatalogueReader + Send>(
     let error = match query {
         Ok(Query(query))
             if raw.as_deref().is_none_or(valid_query_encoding)
-                && query
-                    .version
-                    .as_deref()
-                    .is_none_or(|version| VersionId::new(version).is_ok()) =>
+                && valid_snapshot_version(query.version.as_deref()) =>
         {
             snapshot_error(reader.as_ref(), path).await
         }
         _ => ApiError::InvalidRequest("Invalid snapshot query"),
+    };
+    problem(error, &request_id)
+}
+
+async fn records<R: CatalogueReader + Send>(
+    State(reader): State<Arc<R>>,
+    path: Result<Path<String>, PathRejection>,
+    RawQuery(raw): RawQuery,
+    query: Result<Query<RecordQuery>, QueryRejection>,
+) -> Response {
+    let request_id = next_request_id();
+    let error = match query {
+        Ok(Query(query))
+            if valid_page_query(query.limit, raw.as_deref())
+                && valid_snapshot_version(query.version.as_deref()) =>
+        {
+            snapshot_error(reader.as_ref(), path).await
+        }
+        _ => ApiError::InvalidRequest("Invalid record query"),
     };
     problem(error, &request_id)
 }
@@ -1083,6 +1112,87 @@ mod tests {
             assert_unavailable(router(FailingReader), &uri).await;
             assert_unavailable(router(FixtureOverrideReader { enabled: true }), &uri).await;
         }
+    }
+
+    #[tokio::test]
+    async fn disabled_records_are_forbidden_even_with_conditional_requests() {
+        let app = router(SyntheticReader);
+        for query in ["", "?limit=1", "?limit=1000&version=opaque%2Bversion"] {
+            let uri = format!("/v1/datasets/{FIXTURE_ID}/records{query}");
+            assert_conditional_request_is_forbidden(app.clone(), &uri).await;
+        }
+        assert_problem(
+            router(FixtureOverrideReader { enabled: false }),
+            "/v1/datasets/another_dataset/records",
+            StatusCode::FORBIDDEN,
+            "dataset-disabled",
+            "DATASET_DISABLED",
+            "Dataset disabled",
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn records_validate_queries_and_ids_before_reading() {
+        let app = router(NeverReadCatalogue);
+        let too_long = format!("version={}", "v".repeat(257));
+        for query in [
+            "limit=0",
+            "limit=1001",
+            "limit=1.5",
+            "limit=1&limit=2",
+            "version=",
+            "version=%20",
+            "version=%00",
+            "version=%FF",
+            "version=%zz",
+            "version=%EF%B7%90",
+            "version=a&version=b",
+            "cursor=",
+            "cursor=opaque",
+            "filters=",
+            "filters=private_value",
+            "sort=private_value",
+            "unknown=private_value",
+            &too_long,
+        ] {
+            assert_problem(
+                app.clone(),
+                &format!("/v1/datasets/{FIXTURE_ID}/records?{query}"),
+                StatusCode::BAD_REQUEST,
+                "invalid-request",
+                "INVALID_REQUEST",
+                "Invalid record query",
+            )
+            .await;
+        }
+        for id in ["Invalid", "%FF"] {
+            assert_problem(
+                app.clone(),
+                &format!("/v1/datasets/{id}/records"),
+                StatusCode::BAD_REQUEST,
+                "invalid-request",
+                "INVALID_REQUEST",
+                "Invalid dataset identifier",
+            )
+            .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn records_distinguish_missing_datasets_and_unavailable_storage() {
+        assert_problem(
+            router(SyntheticReader),
+            "/v1/datasets/missing/records",
+            StatusCode::NOT_FOUND,
+            "not-found",
+            "NOT_FOUND",
+            "Dataset not found",
+        )
+        .await;
+        let uri = format!("/v1/datasets/{FIXTURE_ID}/records?version=opaque");
+        assert_unavailable(router(FailingReader), &uri).await;
+        assert_unavailable(router(FixtureOverrideReader { enabled: true }), &uri).await;
     }
 
     #[tokio::test]
