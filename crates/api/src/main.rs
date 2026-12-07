@@ -204,11 +204,22 @@ fn problem(error: ApiError, request_id: &str) -> Response {
 
 fn router<R: CatalogueReader + Send + 'static>(reader: R) -> Router {
     Router::new()
+        .route("/health", get(health))
         .route("/v1/agencies", get(list_agencies))
         .route("/v1/datasets", get(list_datasets::<R>))
         .route("/v1/datasets/{id}", get(dataset::<R>))
         .route("/v1/datasets/{id}/freshness", get(freshness::<R>))
         .with_state(Arc::new(reader))
+}
+
+async fn health() -> Response {
+    #[derive(Serialize)]
+    struct Liveness {
+        status: &'static str,
+    }
+
+    let request_id = next_request_id();
+    respond(Ok(Liveness { status: "ok" }), &request_id)
 }
 
 fn default_page_limit() -> u16 {
@@ -400,12 +411,12 @@ mod tests {
     use super::*;
     use axum::{
         body::{Body, to_bytes},
-        http::Request,
+        http::{Request, response::Parts},
     };
     use serde_json::{Value, json};
     use tower::ServiceExt;
 
-    async fn request(app: Router, uri: &str) -> (StatusCode, String, Value) {
+    async fn request_json(app: Router, uri: &str) -> (Parts, Value) {
         let response = app
             .oneshot(
                 Request::builder()
@@ -421,12 +432,43 @@ mod tests {
         assert_eq!(parts.headers[CACHE_CONTROL], "no-store");
         let request_id = parts.headers["x-request-id"].to_str().unwrap();
         assert!(request_id.starts_with("dev-"));
-        assert_eq!(data["request_id"], request_id);
+        (parts, data)
+    }
+
+    async fn request(app: Router, uri: &str) -> (StatusCode, String, Value) {
+        let (parts, data) = request_json(app, uri).await;
+        assert_eq!(
+            data["request_id"],
+            parts.headers["x-request-id"].to_str().unwrap()
+        );
         (
             parts.status,
             parts.headers[CONTENT_TYPE].to_str().unwrap().to_owned(),
             data,
         )
+    }
+
+    struct UnusedReader;
+
+    impl CatalogueReader for UnusedReader {
+        async fn find_dataset(
+            &self,
+            _: DatasetId<'_>,
+        ) -> Result<Option<CatalogueDataset>, CatalogueUnavailable> {
+            panic!("liveness must not read the catalogue");
+        }
+    }
+
+    #[tokio::test]
+    async fn reports_process_liveness_without_reading_the_catalogue() {
+        let app = router(UnusedReader);
+        let (parts, body) = request_json(app.clone(), "/health").await;
+        assert_eq!(parts.status, StatusCode::OK);
+        assert_eq!(parts.headers[CONTENT_TYPE], "application/json");
+        assert_eq!(body, json!({"status": "ok"}));
+        assert_ne!(parts.headers["x-request-id"], "caller-request-id");
+        let (again, _) = request_json(app, "/health").await;
+        assert_ne!(parts.headers["x-request-id"], again.headers["x-request-id"]);
     }
 
     #[tokio::test]

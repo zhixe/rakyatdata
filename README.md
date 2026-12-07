@@ -31,9 +31,10 @@ Start the server from the RakyatData repository root:
 cargo run --locked -p rakyatdata-api
 ```
 
-Try the catalogue routes in a second terminal:
+Check liveness and try the catalogue routes in a second terminal:
 
 ```sh
+curl http://127.0.0.1:3000/health
 curl 'http://127.0.0.1:3000/v1/datasets?agency_id=synthetic_agency&enabled=false&limit=1'
 curl http://127.0.0.1:3000/v1/datasets/synthetic_catalogue
 curl http://127.0.0.1:3000/v1/agencies
@@ -41,6 +42,9 @@ curl http://127.0.0.1:3000/v1/datasets/synthetic_catalogue/freshness
 ```
 
 Use `-- --port <port>` to change the port. The server always binds to `127.0.0.1`.
+`GET /health` reports process liveness with `{"status":"ok"}`. It answers
+without credentials and does not check the catalogue, database, or upstream
+sources.
 A known fixture returns dataset metadata with a null current version. The list
 accepts optional `agency_id` and `enabled` filters. Agency IDs are matched
 exactly, must be nonblank, and can be up to 128 bytes. The `limit` parameter
