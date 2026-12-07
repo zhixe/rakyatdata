@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 2026-12-07: Apply the disabled-dataset error to synthetic schema and
+  quality requests. Advance the workspace version to `0.1.0-dev.8`
+  (issue #86).
+
 - 2026-12-07: Return `403 DATASET_DISABLED` for version requests against
   disabled synthetic datasets. Advance the workspace version to
   `0.1.0-dev.7` (issue #84).
