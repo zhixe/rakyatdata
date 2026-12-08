@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 2026-12-08: Exercise the compiled API over loopback in both Rust DEV CI
+  jobs. Advance the workspace version to `0.1.0-dev.10` (issue #90).
+
 - 2026-12-07: Apply the disabled-dataset error to synthetic record reads.
   Advance the workspace version to `0.1.0-dev.9` (issue #88).
 

@@ -57,6 +57,9 @@ jobs:
       - name: Build
         run: cargo +${{ matrix.toolchain }} build --locked --offline --workspace --all-targets --all-features
 
+      - name: Loopback HTTP smoke test
+        run: python3 scripts/test-api-http.py target/debug/rakyatdata-api
+
       - name: Tests
         run: |
           cargo +${{ matrix.toolchain }} test --locked --offline --workspace --all-features

@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Exercise the built synthetic RakyatData API over real loopback HTTP."""
+
+import argparse
+import http.client
+import json
+from pathlib import Path
+from queue import Empty, Queue
+import re
+import subprocess
+import sys
+from threading import Thread
+
+
+STARTUP_TIMEOUT = 5
+PROBE_TIMEOUT = 10
+HTTP_TIMEOUT = 3
+MAX_BODY_BYTES = 4096
+CALLER_REQUEST_ID = "api-smoke-caller"
+DATASET_PATH = "/v1/datasets/synthetic_catalogue"
+
+
+class SmokeFailure(Exception):
+    pass
+
+
+def require(condition, message):
+    if not condition:
+        raise SmokeFailure(message)
+
+
+def get_json(port, path, status, media_type, extra_headers=None):
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=HTTP_TIMEOUT)
+    try:
+        headers = {"X-Request-ID": CALLER_REQUEST_ID}
+        if extra_headers:
+            headers.update(extra_headers)
+        connection.request("GET", path, headers=headers)
+        with connection.getresponse() as response:
+            require(response.status == status, f"{path}: expected {status}, got {response.status}")
+            require(response.getheader("Content-Type") == media_type, f"{path}: unexpected content type")
+            require(response.getheader("Cache-Control") == "no-store", f"{path}: expected no-store")
+            request_ids = response.headers.get_all("X-Request-ID", [])
+            require(
+                len(request_ids) == 1 and request_ids[0].strip() and request_ids[0] != CALLER_REQUEST_ID,
+                f"{path}: expected one generated request ID",
+            )
+            body = response.read(MAX_BODY_BYTES + 1)
+            require(len(body) <= MAX_BODY_BYTES, f"{path}: response body exceeded the smoke bound")
+            try:
+                data = json.loads(body)
+            except (UnicodeError, ValueError) as error:
+                raise SmokeFailure(f"{path}: response body is not JSON") from error
+            return request_ids[0], data, response.headers
+    except (OSError, http.client.HTTPException) as error:
+        raise SmokeFailure(f"{path}: local HTTP request failed: {error}") from error
+    finally:
+        connection.close()
+
+
+def probe(port):
+    health_id, health, _ = get_json(port, "/health", 200, "application/json")
+    require(health == {"status": "ok"}, "/health: unexpected liveness body")
+
+    detail_id, detail, _ = get_json(port, DATASET_PATH, 200, "application/json")
+    expected_detail = {
+        "data": {
+            "id": "synthetic_catalogue",
+            "publisher": "RakyatData synthetic fixture",
+            "source": "https://example.invalid/catalogue",
+            "license": None,
+            "enabled": False,
+            "current_version": None,
+            "agency_ids": ["synthetic_agency"],
+        },
+        "request_id": detail_id,
+    }
+    require(
+        detail == expected_detail and detail["data"]["enabled"] is False,
+        f"{DATASET_PATH}: unexpected catalogue body",
+    )
+
+    records_path = f"{DATASET_PATH}/records"
+    records_id, records, headers = get_json(
+        port, records_path, 403, "application/problem+json", {"If-None-Match": "*"}
+    )
+    expected_problem = {
+        "type": "urn:rakyatdata:problem:dataset-disabled",
+        "title": "Dataset disabled",
+        "status": 403,
+        "code": "DATASET_DISABLED",
+        "request_id": records_id,
+    }
+    require(records == expected_problem, f"{records_path}: unexpected disabled-dataset problem")
+    require(
+        "ETag" not in headers and "Last-Modified" not in headers,
+        f"{records_path}: disabled response exposed a validator",
+    )
+    require(len({health_id, detail_id, records_id}) == 3, "request IDs were reused")
+
+
+def report_probe(port, outcomes):
+    try:
+        probe(port)
+    except Exception as error:
+        outcomes.put(error)
+    else:
+        outcomes.put(None)
+
+
+def run(binary):
+    process = subprocess.Popen([str(binary), "--port", "0"], stdout=subprocess.PIPE)
+    announcements = Queue()
+    reader = Thread(target=lambda: announcements.put(process.stdout.readline(128)), daemon=True)
+    checker = None
+    try:
+        reader.start()
+        try:
+            line = announcements.get(timeout=STARTUP_TIMEOUT)
+        except Empty as error:
+            raise SmokeFailure("timed out waiting for the API to announce its listener") from error
+        match = re.fullmatch(rb"Listening on http://127[.]0[.]0[.]1:([0-9]{1,5})\r?\n", line)
+        require(match is not None, "API did not announce an IPv4 loopback listener")
+        port = int(match[1])
+        require(1 <= port <= 65535, "API announced an invalid listener port")
+        outcomes = Queue()
+        checker = Thread(target=report_probe, args=(port, outcomes), daemon=True)
+        checker.start()
+        try:
+            failure = outcomes.get(timeout=PROBE_TIMEOUT)
+        except Empty as error:
+            raise SmokeFailure("timed out waiting for the loopback HTTP probes") from error
+        if failure is not None:
+            raise failure
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=3)
+        if reader.ident is not None:
+            reader.join(timeout=1)
+        if not reader.is_alive():
+            process.stdout.close()
+        if checker is not None and checker.ident is not None:
+            checker.join(timeout=1)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path, help="path to the built rakyatdata-api executable")
+    args = parser.parse_args()
+    try:
+        run(args.binary.resolve(strict=True))
+    except (SmokeFailure, OSError, subprocess.SubprocessError) as error:
+        print(f"API HTTP smoke test failed: {error}", file=sys.stderr)
+        return 1
+    print("API HTTP smoke test passed: liveness, dataset detail, conditional records denial")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
