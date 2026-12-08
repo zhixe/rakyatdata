@@ -74,4 +74,15 @@ database access and live data connectors remain future work.
 
 ## DEV checks
 
+Both Rust CI jobs exercise the compiled API over loopback. To run that check
+from the RakyatData repository root:
+
+```sh
+cargo build --locked -p rakyatdata-api
+python scripts/test-api-http.py target/debug/rakyatdata-api
+```
+
+On Windows, use `target/debug/rakyatdata-api.exe`. The smoke check chooses a free
+loopback port and stops the server when it finishes.
+
 Install the toolchain specified in `rust-toolchain.toml` using rustup. From the workspace root, run `cargo fmt --all -- --check`, `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings`, `cargo test --locked --workspace --all-features`, and `cargo doc --locked --workspace --no-deps`. See [workspace acceptance](docs/dev-workspace.md) for CI and the TLS policy. No live services or source credentials are required.
