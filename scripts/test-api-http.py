@@ -92,6 +92,8 @@ def probe(port):
     request_ids = [health_id, detail_id]
     for route, headers in (
         ("records", {"If-None-Match": "*"}),
+        ("schema", {"If-None-Match": "*"}),
+        (f"manifest?version={SYNTHETIC_VERSION}", {"If-None-Match": "*"}),
         ("exports?version=synthetic_snapshot", {"If-None-Match": "*"}),
         ("download?format=csv", {"Range": "bytes=0-3", "If-Range": '"synthetic"'}),
         ("exports/probe_revision", {"If-None-Match": "*", "Range": "bytes=0-3"}),
@@ -165,10 +167,68 @@ def probe_synthetic_records(port):
         )
         require("private_smoke_probe" not in json.dumps(body), f"{path}: echoed the supplied version")
 
-    probe_csv_export(port, expected["data"])
+    manifest_path = probe_snapshot_metadata(port, expected["metadata"])
+    probe_csv_export(port, expected["data"], manifest_path)
 
 
-def probe_csv_export(port, records):
+def probe_snapshot_metadata(port, provenance):
+    manifest_path = f"{DATASET_PATH}/manifest?version={SYNTHETIC_VERSION}"
+    schema_path = f"{DATASET_PATH}/schema?version={SYNTHETIC_VERSION}"
+    schema, schema_etag = get_revalidated_json(port, schema_path)
+    latest_schema, _ = get_revalidated_json(port, f"{DATASET_PATH}/schema")
+    require(latest_schema == schema, "current and pinned schema differ")
+    fields = [
+        {"logical_type": "string", "name": name, "nullable": False}
+        for name in ("id", "title_en")
+    ]
+    canonical_schema = json.dumps({"fields": fields}, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    fingerprint = hashlib.sha256(canonical_schema).hexdigest()
+    snapshot_identity = {
+        "dataset_id": "synthetic_catalogue",
+        "version_id": SYNTHETIC_VERSION,
+        "schema_fingerprint": fingerprint,
+    }
+    require(schema == {"data": {**snapshot_identity, "fields": fields}}, "unexpected snapshot schema")
+
+    manifest, manifest_etag = get_revalidated_json(port, manifest_path)
+    require(
+        manifest == {"data": {
+            **snapshot_identity,
+            **{name: provenance[name] for name in ("publisher", "source", "license")},
+            "retrieved_at": "2026-12-10T09:10:54Z",
+            "source_published_at": None,
+            "published_at": "2026-12-10T09:10:54Z",
+            "transform_revision": "synthetic_identity_v1",
+        }},
+        "manifest disagreed with the schema or records provenance",
+    )
+    require(manifest_etag != schema_etag, "manifest and schema reused validators")
+
+    for path, status, code in (
+        (f"{DATASET_PATH}/manifest", 400, "INVALID_REQUEST"),
+        (f"{DATASET_PATH}/manifest?version=private_manifest_probe", 404, "NOT_FOUND"),
+        (f"{DATASET_PATH}/schema?version=%00", 400, "INVALID_REQUEST"),
+    ):
+        request_id, problem, headers = get_json(
+            port, path, status, "application/problem+json", {"If-None-Match": "*"}
+        )
+        require(problem["request_id"] == request_id and problem["code"] == code, "wrong snapshot error")
+        require("private_manifest_probe" not in json.dumps(problem), "problem echoed snapshot selector")
+        require("ETag" not in headers and "Link" not in headers, "problem exposed representation headers")
+    return manifest_path
+
+
+def get_revalidated_json(port, path):
+    _, payload, headers = get_response(port, path, 200)
+    require(headers.get("Content-Type") == "application/json", f"{path}: expected JSON")
+    etag = f'"{hashlib.sha256(payload).hexdigest()}"'
+    require(headers.get("ETag") == etag, f"{path}: validator did not match the response body")
+    _, body, headers = get_response(port, path, 304, {"If-None-Match": f"W/{etag}"})
+    require(body == b"" and headers.get("ETag") == etag, f"{path}: incorrect conditional response")
+    return json.loads(payload), etag
+
+
+def probe_csv_export(port, records, manifest_path):
     discovery = f"{DATASET_PATH}/exports?version={SYNTHETIC_VERSION}"
     request_id, body, _ = get_json(port, discovery, 200, "application/json")
     require(body["request_id"] == request_id and len(body["data"]) == 1, "unexpected export listing")
@@ -194,6 +254,8 @@ def probe_csv_export(port, records):
     require(headers.get("Content-Disposition", "").startswith("attachment; "), "missing CSV attachment")
     require(headers.get("X-Dataset-Version") == SYNTHETIC_VERSION, "CSV version mismatch")
     require(headers.get("X-Export-Revision") == revision, "CSV revision mismatch")
+    manifest_link = f'<{manifest_path}>; rel="describedby"'
+    require(headers.get("Link") == manifest_link, "CSV provenance link mismatch")
     require(len(payload) == export["size_bytes"], "wrong CSV byte length")
     digest = hashlib.sha256(payload).hexdigest()
     require(digest == export["sha256"], "CSV bytes did not match the advertised hash")
@@ -203,6 +265,7 @@ def probe_csv_export(port, records):
 
     _, revalidated, headers = get_response(port, target, 304, {"If-None-Match": etag})
     require(revalidated == b"" and headers.get("ETag") == etag, "incorrect CSV revalidation")
+    require(headers.get("Link") == manifest_link, "CSV revalidation lost the provenance link")
     _, ranged, headers = get_response(port, target, 200, {"Range": "bytes=0-3", "If-Range": etag})
     require(ranged == payload and "Content-Range" not in headers, "CSV range returned partial data")
 
@@ -280,7 +343,7 @@ def main():
     except (SmokeFailure, OSError, subprocess.SubprocessError) as error:
         print(f"API HTTP smoke test failed: {error}", file=sys.stderr)
         return 1
-    print("API HTTP smoke test passed: default denials, synthetic records and CSV export")
+    print("API HTTP smoke test passed: default denials, synthetic records, provenance and CSV export")
     return 0
 
 

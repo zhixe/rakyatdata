@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 2026-12-10: Expose the synthetic snapshot manifest and schema and link
+  the CSV revision to its pinned manifest. Advance the workspace version to
+  `0.1.0-dev.14` (issue #98).
+
 - 2026-12-10: Expose deterministic CSV discovery and immutable downloads for
   the local synthetic snapshot. Advance the workspace version to
   `0.1.0-dev.13` (issue #96).

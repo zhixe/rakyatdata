@@ -2,18 +2,18 @@ use axum::{
     body::Bytes,
     http::{
         HeaderMap, HeaderValue, StatusCode,
-        header::{
-            ACCEPT_RANGES, CONTENT_DISPOSITION, CONTENT_TYPE, ETAG, IF_NONE_MATCH, LINK, LOCATION,
-            VARY,
-        },
+        header::{ACCEPT_RANGES, CONTENT_DISPOSITION, CONTENT_TYPE, ETAG, LINK, LOCATION, VARY},
     },
     response::{IntoResponse, Response},
 };
-use rakyatdata_core::{catalogue::CatalogueDataset, fingerprint::hex_digest};
+use rakyatdata_core::catalogue::CatalogueDataset;
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 
-use crate::{ApiError, FIXTURE_ID, PublicDataset, SyntheticSnapshot};
+use crate::{
+    ApiError, FIXTURE_ID, SyntheticSnapshot,
+    representation::{if_none_match, sha256, strong_etag},
+    synthetic_metadata::manifest_link,
+};
 
 pub(super) struct CsvExport {
     snapshot: SyntheticSnapshot,
@@ -42,7 +42,7 @@ impl CsvExport {
             snapshot.record.id.replace('"', "\"\""),
             snapshot.record.title_en.replace('"', "\"\"")
         ));
-        let sha256 = hex_digest(&Sha256::digest(&bytes).into());
+        let sha256 = sha256(&bytes);
         let revision = format!("csv_{sha256}");
         let url = format!("/v1/datasets/{FIXTURE_ID}/exports/{revision}");
 
@@ -64,14 +64,7 @@ impl CsvExport {
         dataset: CatalogueDataset,
         version: Option<&str>,
     ) -> Result<(), ApiError> {
-        if self.snapshot.for_dataset(&dataset).is_none() || dataset.license.is_none() {
-            return Err(ApiError::Unavailable);
-        }
-        PublicDataset::project(dataset, None)?;
-        if version.is_some_and(|version| version != self.snapshot.version) {
-            return Err(ApiError::NotFound);
-        }
-        Ok(())
+        self.snapshot.resolve(dataset, version).map(|_| ())
     }
 
     pub(super) fn metadata(&self) -> ExportMetadata<'_> {
@@ -99,11 +92,7 @@ impl CsvExport {
     }
 
     pub(super) fn response(&self, request_headers: &HeaderMap) -> Response {
-        let not_modified = request_headers
-            .get_all(IF_NONE_MATCH)
-            .iter()
-            .any(|value| matches_etag(value.as_bytes(), self.sha256.as_bytes()));
-        let mut response = if not_modified {
+        let mut response = if if_none_match(request_headers, &self.sha256) {
             StatusCode::NOT_MODIFIED.into_response()
         } else {
             let mut response = self.bytes.clone().into_response();
@@ -123,16 +112,8 @@ impl CsvExport {
 
         let headers = response.headers_mut();
         self.set_identity_headers(headers);
-        headers.insert(
-            ETAG,
-            HeaderValue::from_str(&format!("\"{}\"", self.sha256))
-                .expect("quoted hexadecimal digest is ASCII"),
-        );
-        headers.insert(
-            LINK,
-            HeaderValue::from_str(&format!("<{}>; rel=\"canonical\"", self.url))
-                .expect("fixture canonical link is ASCII"),
-        );
+        headers.insert(ETAG, strong_etag(&self.sha256));
+        headers.insert(LINK, manifest_link(self.snapshot.version));
         response
     }
 
@@ -146,75 +127,5 @@ impl CsvExport {
             HeaderValue::from_str(&self.revision).expect("fixture revision is ASCII"),
         );
         headers.insert(VARY, HeaderValue::from_static("X-API-Key"));
-    }
-}
-
-fn matches_etag(mut value: &[u8], expected_tag: &[u8]) -> bool {
-    if value.trim_ascii() == b"*" {
-        return true;
-    }
-
-    let mut matched = false;
-    loop {
-        value = value.trim_ascii_start();
-        if value.is_empty() {
-            return matched;
-        }
-        if let Some(tail) = value.strip_prefix(b",") {
-            value = tail;
-            continue;
-        }
-
-        let item = value.strip_prefix(b"W/").unwrap_or(value);
-        let Some(opaque_and_tail) = item.strip_prefix(b"\"") else {
-            return false;
-        };
-        let Some(end) = opaque_and_tail.iter().position(|&byte| byte == b'"') else {
-            return false;
-        };
-        let (opaque, tail) = opaque_and_tail.split_at(end);
-        if !opaque
-            .iter()
-            .all(|&byte| matches!(byte, b'!' | b'#'..=b'~' | 0x80..=0xff))
-        {
-            return false;
-        }
-        matched |= opaque == expected_tag;
-
-        let tail = tail[1..].trim_ascii_start();
-        if tail.is_empty() {
-            return matched;
-        }
-        let Some(rest) = tail.strip_prefix(b",") else {
-            return false;
-        };
-        value = rest;
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::matches_etag;
-
-    #[test]
-    fn if_none_match_uses_weak_comparison_and_preserves_commas_inside_tags() {
-        for field in [
-            b"*".as_slice(),
-            b"W/\"current\"",
-            b"\"different,tag\", W/\"current\"",
-            b", \t\"current\", ",
-            b"\"\x80\",\"current\"",
-        ] {
-            assert!(matches_etag(field, b"current"));
-        }
-        for field in [
-            b"\"different, current\"".as_slice(),
-            b"\"current\" without-a-delimiter",
-            b"\"current\", W/current",
-            b"\"current\", *",
-            b"\"current",
-        ] {
-            assert!(!matches_etag(field, b"current"));
-        }
     }
 }

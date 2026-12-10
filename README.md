@@ -100,8 +100,19 @@ curl -L 'http://127.0.0.1:3001/v1/datasets/synthetic_catalogue/download?version=
 Discovery includes the CSV SHA-256 and byte length. The download redirects to a
 revision URL with a strong ETag. CSV is the only generated export in this
 profile, so send `format=csv` explicitly. The artifact is kept in memory.
-Responses use `no-store`. The revision link points to the CSV while the
-version manifest endpoint is pending.
+Responses use `no-store`. The CSV revision links to its version manifest, which
+identifies the source, license and logical schema fingerprint:
+
+```sh
+curl 'http://127.0.0.1:3001/v1/datasets/synthetic_catalogue/manifest?version=synthetic_records_v1'
+curl 'http://127.0.0.1:3001/v1/datasets/synthetic_catalogue/schema?version=synthetic_records_v1'
+```
+
+The manifest requires a version. The schema also supports the current version
+when `version` is omitted. Its fingerprint is the SHA-256 of the compact
+canonical JSON object containing the ordered `fields` array, with object keys
+sorted lexicographically. The manifest timestamps date the synthetic fixture's
+publication to the repository. Its source publication time is unknown.
 
 ## DEV checks
 

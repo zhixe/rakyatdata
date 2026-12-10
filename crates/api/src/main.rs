@@ -1,6 +1,8 @@
 //! Synthetic catalogue metadata server for local development.
 
 mod csv_export;
+mod representation;
+mod synthetic_metadata;
 
 use axum::{
     Extension, Json, Router,
@@ -86,22 +88,41 @@ impl SyntheticSnapshot {
         dataset: CatalogueDataset,
         version: Option<&str>,
     ) -> Result<RecordPage, ApiError> {
-        let dataset = PublicDataset::project(dataset, Some(self))?;
-        let license = dataset.license.ok_or(ApiError::Unavailable)?;
-        if version.is_some_and(|version| version != self.version) {
-            return Err(ApiError::NotFound);
-        }
         Ok(RecordPage {
             data: [self.record],
             next_cursor: None,
             metadata: Provenance {
-                dataset_id: dataset.id,
-                version_id: self.version,
-                source: dataset.source,
-                publisher: dataset.publisher,
-                license,
+                snapshot: self.resolve(dataset, version)?,
                 freshness: UNKNOWN_FRESHNESS,
             },
+        })
+    }
+
+    fn resolve(
+        self,
+        dataset: CatalogueDataset,
+        version: Option<&str>,
+    ) -> Result<SnapshotProvenance, ApiError> {
+        if self.for_dataset(&dataset).is_none() {
+            return Err(ApiError::Unavailable);
+        }
+        let dataset = PublicDataset::project(dataset, Some(self))?;
+        let license = dataset
+            .license
+            .filter(|license| !license.trim().is_empty())
+            .ok_or(ApiError::Unavailable)?;
+        if dataset.publisher.trim().is_empty() {
+            return Err(ApiError::Unavailable);
+        }
+        if version.is_some_and(|version| version != self.version) {
+            return Err(ApiError::NotFound);
+        }
+        Ok(SnapshotProvenance {
+            dataset_id: dataset.id,
+            version_id: self.version,
+            source: dataset.source,
+            publisher: dataset.publisher,
+            license,
         })
     }
 }
@@ -121,12 +142,18 @@ struct RecordPage {
 
 #[derive(Serialize)]
 struct Provenance {
+    #[serde(flatten)]
+    snapshot: SnapshotProvenance,
+    freshness: Freshness,
+}
+
+#[derive(Serialize)]
+struct SnapshotProvenance {
     dataset_id: String,
     version_id: &'static str,
     source: String,
     publisher: String,
     license: String,
-    freshness: Freshness,
 }
 
 #[derive(Serialize)]
@@ -165,7 +192,7 @@ struct RecordQuery {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ExportQuery {
+struct VersionQuery {
     version: String,
 }
 
@@ -343,8 +370,15 @@ fn router<R: CatalogueReader + Send + 'static>(reader: R) -> Router {
         .route("/v1/datasets/{id}", get(dataset::<R>))
         .route("/v1/datasets/{id}/freshness", get(freshness::<R>))
         .route("/v1/datasets/{id}/versions", get(versions::<R>))
-        .route("/v1/datasets/{id}/schema", get(snapshot_metadata::<R>))
-        .route("/v1/datasets/{id}/quality", get(snapshot_metadata::<R>))
+        .route(
+            "/v1/datasets/{id}/schema",
+            get(synthetic_metadata::schema::<R>),
+        )
+        .route(
+            "/v1/datasets/{id}/manifest",
+            get(synthetic_metadata::manifest::<R>),
+        )
+        .route("/v1/datasets/{id}/quality", get(quality::<R>))
         .route("/v1/datasets/{id}/records", get(records::<R>))
         .route("/v1/datasets/{id}/exports", get(exports::<R>))
         .route(
@@ -499,7 +533,7 @@ async fn versions<R: CatalogueReader + Send>(
     problem(error, &request_id)
 }
 
-async fn snapshot_metadata<R: CatalogueReader + Send>(
+async fn quality<R: CatalogueReader + Send>(
     State(reader): State<Arc<R>>,
     path: Result<Path<String>, PathRejection>,
     RawQuery(raw): RawQuery,
@@ -535,7 +569,7 @@ async fn records<R: CatalogueReader + Send>(
                 .await
                 .and_then(|dataset| {
                     snapshot
-                        .and_then(|Extension(snapshot)| snapshot.for_dataset(&dataset))
+                        .map(|Extension(snapshot)| snapshot)
                         .ok_or(ApiError::Unavailable)?
                         .records(dataset, query.version.as_deref())
                 })
@@ -550,7 +584,7 @@ async fn exports<R: CatalogueReader + Send>(
     artifact: Option<Extension<Arc<CsvExport>>>,
     path: Result<Path<String>, PathRejection>,
     RawQuery(raw): RawQuery,
-    query: Result<Query<ExportQuery>, QueryRejection>,
+    query: Result<Query<VersionQuery>, QueryRejection>,
 ) -> Response {
     let request_id = next_request_id();
     let result = match query {
@@ -1397,6 +1431,33 @@ mod tests {
             assert_unavailable(router(FailingReader), &uri).await;
             assert_unavailable(router(FixtureOverrideReader { enabled: true }), &uri).await;
         }
+    }
+
+    #[tokio::test]
+    async fn manifest_validates_the_version_before_reading_and_fails_closed_without_a_snapshot() {
+        let app = router(NeverReadCatalogue);
+        for query in [
+            "",
+            "?version=",
+            "?version=private%FF",
+            "?version=a&version=b",
+        ] {
+            assert_problem(
+                app.clone(),
+                &format!("/v1/datasets/{FIXTURE_ID}/manifest{query}"),
+                StatusCode::BAD_REQUEST,
+                "invalid-request",
+                "INVALID_REQUEST",
+                "Invalid manifest query",
+            )
+            .await;
+        }
+
+        let version = SYNTHETIC_SNAPSHOT.version;
+        let uri = format!("/v1/datasets/{FIXTURE_ID}/manifest?version={version}");
+        assert_conditional_request_is_forbidden(router(SyntheticReader::default()), &uri).await;
+        assert_unavailable(router(FailingReader), &uri).await;
+        assert_unavailable(router(FixtureOverrideReader { enabled: true }), &uri).await;
     }
 
     #[tokio::test]
