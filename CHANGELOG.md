@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 2026-12-10: Enforce disabled-dataset policy on export discovery and the
+  download alias. Advance the workspace version to `0.1.0-dev.11` (issue #92).
+
 - 2026-12-08: Exercise the compiled API over loopback in both Rust DEV CI
   jobs. Advance the workspace version to `0.1.0-dev.10` (issue #90).
 

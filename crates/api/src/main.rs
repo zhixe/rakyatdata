@@ -89,6 +89,31 @@ struct RecordQuery {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct ExportQuery {
+    version: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DownloadQuery {
+    version: Option<String>,
+    #[serde(default)]
+    format: DownloadFormat,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum DownloadFormat {
+    Csv,
+    #[default]
+    Parquet,
+    Ndjson,
+    #[serde(other)]
+    Unsupported,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ListQuery {
     enabled: Option<bool>,
     agency_id: Option<String>,
@@ -165,6 +190,7 @@ struct Problem<'a> {
 
 enum ApiError {
     InvalidRequest(&'static str),
+    UnsupportedFormat,
     DatasetDisabled,
     NotFound,
     Unavailable,
@@ -187,6 +213,12 @@ fn problem(error: ApiError, request_id: &str) -> Response {
             "urn:rakyatdata:problem:invalid-request",
             title,
             "INVALID_REQUEST",
+        ),
+        ApiError::UnsupportedFormat => (
+            StatusCode::BAD_REQUEST,
+            "urn:rakyatdata:problem:unsupported-format",
+            "Unsupported export format",
+            "UNSUPPORTED_FORMAT",
         ),
         ApiError::DatasetDisabled => (
             StatusCode::FORBIDDEN,
@@ -234,6 +266,8 @@ fn router<R: CatalogueReader + Send + 'static>(reader: R) -> Router {
         .route("/v1/datasets/{id}/schema", get(snapshot_metadata::<R>))
         .route("/v1/datasets/{id}/quality", get(snapshot_metadata::<R>))
         .route("/v1/datasets/{id}/records", get(records::<R>))
+        .route("/v1/datasets/{id}/exports", get(exports::<R>))
+        .route("/v1/datasets/{id}/download", get(download::<R>))
         .with_state(Arc::new(reader))
 }
 
@@ -408,6 +442,49 @@ async fn records<R: CatalogueReader + Send>(
             snapshot_error(reader.as_ref(), path).await
         }
         _ => ApiError::InvalidRequest("Invalid record query"),
+    };
+    problem(error, &request_id)
+}
+
+async fn exports<R: CatalogueReader + Send>(
+    State(reader): State<Arc<R>>,
+    path: Result<Path<String>, PathRejection>,
+    RawQuery(raw): RawQuery,
+    query: Result<Query<ExportQuery>, QueryRejection>,
+) -> Response {
+    let request_id = next_request_id();
+    let error = match query {
+        Ok(Query(query))
+            if raw.as_deref().is_none_or(valid_query_encoding)
+                && VersionId::new(&query.version).is_ok() =>
+        {
+            snapshot_error(reader.as_ref(), path).await
+        }
+        _ => ApiError::InvalidRequest("Invalid export query"),
+    };
+    problem(error, &request_id)
+}
+
+async fn download<R: CatalogueReader + Send>(
+    State(reader): State<Arc<R>>,
+    path: Result<Path<String>, PathRejection>,
+    RawQuery(raw): RawQuery,
+    query: Result<Query<DownloadQuery>, QueryRejection>,
+) -> Response {
+    let request_id = next_request_id();
+    let error = match query {
+        Ok(Query(query))
+            if raw.as_deref().is_none_or(valid_query_encoding)
+                && valid_snapshot_version(query.version.as_deref()) =>
+        {
+            match query.format {
+                DownloadFormat::Unsupported => ApiError::UnsupportedFormat,
+                DownloadFormat::Csv | DownloadFormat::Parquet | DownloadFormat::Ndjson => {
+                    snapshot_error(reader.as_ref(), path).await
+                }
+            }
+        }
+        _ => ApiError::InvalidRequest("Invalid download query"),
     };
     problem(error, &request_id)
 }
@@ -1193,6 +1270,53 @@ mod tests {
         let uri = format!("/v1/datasets/{FIXTURE_ID}/records?version=opaque");
         assert_unavailable(router(FailingReader), &uri).await;
         assert_unavailable(router(FixtureOverrideReader { enabled: true }), &uri).await;
+    }
+
+    #[tokio::test]
+    async fn export_routes_validate_queries_without_reading_the_catalogue() {
+        let app = router(NeverReadCatalogue);
+        for (suffix, title) in [
+            ("exports", "Invalid export query"),
+            ("exports?version=", "Invalid export query"),
+            ("exports?version=opaque&format=csv", "Invalid export query"),
+            ("download?version=%FF", "Invalid download query"),
+            ("download?format=%zz", "Invalid download query"),
+            (
+                "download?format=csv&format=parquet",
+                "Invalid download query",
+            ),
+            ("download?format=unknown&version=", "Invalid download query"),
+        ] {
+            assert_problem(
+                app.clone(),
+                &format!("/v1/datasets/{FIXTURE_ID}/{suffix}"),
+                StatusCode::BAD_REQUEST,
+                "invalid-request",
+                "INVALID_REQUEST",
+                title,
+            )
+            .await;
+        }
+        for format in ["", "CSV", "private_value"] {
+            assert_problem(
+                app.clone(),
+                &format!("/v1/datasets/{FIXTURE_ID}/download?format={format}"),
+                StatusCode::BAD_REQUEST,
+                "unsupported-format",
+                "UNSUPPORTED_FORMAT",
+                "Unsupported export format",
+            )
+            .await;
+        }
+    }
+
+    #[tokio::test]
+    async fn export_routes_fail_closed_without_export_storage() {
+        for suffix in ["exports?version=opaque", "download"] {
+            let uri = format!("/v1/datasets/{FIXTURE_ID}/{suffix}");
+            assert_unavailable(router(FailingReader), &uri).await;
+            assert_unavailable(router(FixtureOverrideReader { enabled: true }), &uri).await;
+        }
     }
 
     #[tokio::test]
