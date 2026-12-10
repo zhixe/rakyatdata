@@ -80,23 +80,35 @@ def probe(port):
         f"{DATASET_PATH}: unexpected catalogue body",
     )
 
-    records_path = f"{DATASET_PATH}/records"
-    records_id, records, headers = get_json(
-        port, records_path, 403, "application/problem+json", {"If-None-Match": "*"}
+    request_ids = [health_id, detail_id]
+    for route, headers in (
+        ("records", {"If-None-Match": "*"}),
+        ("exports?version=synthetic_snapshot", {"If-None-Match": "*"}),
+        ("download?format=csv", {"Range": "bytes=0-3", "If-Range": '"synthetic"'}),
+    ):
+        request_ids.append(check_disabled(port, f"{DATASET_PATH}/{route}", headers))
+    require(len(set(request_ids)) == len(request_ids), "request IDs were reused")
+
+
+def check_disabled(port, path, request_headers):
+    request_id, problem, headers = get_json(
+        port, path, 403, "application/problem+json", request_headers
     )
     expected_problem = {
         "type": "urn:rakyatdata:problem:dataset-disabled",
         "title": "Dataset disabled",
         "status": 403,
         "code": "DATASET_DISABLED",
-        "request_id": records_id,
+        "request_id": request_id,
     }
-    require(records == expected_problem, f"{records_path}: unexpected disabled-dataset problem")
+    require(problem == expected_problem, f"{path}: unexpected disabled-dataset problem")
     require(
-        "ETag" not in headers and "Last-Modified" not in headers,
-        f"{records_path}: disabled response exposed a validator",
+        not any(name in headers for name in (
+            "ETag", "Last-Modified", "Location", "Content-Disposition", "Content-Range", "Accept-Ranges",
+        )),
+        f"{path}: disabled response exposed redirect or representation headers",
     )
-    require(len({health_id, detail_id, records_id}) == 3, "request IDs were reused")
+    return request_id
 
 
 def report_probe(port, outcomes):
@@ -157,7 +169,7 @@ def main():
     except (SmokeFailure, OSError, subprocess.SubprocessError) as error:
         print(f"API HTTP smoke test failed: {error}", file=sys.stderr)
         return 1
-    print("API HTTP smoke test passed: liveness, dataset detail, conditional records denial")
+    print("API HTTP smoke test passed: liveness, dataset detail, records and export denials")
     return 0
 
 

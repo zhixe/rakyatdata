@@ -43,6 +43,8 @@ curl -i http://127.0.0.1:3000/v1/datasets/synthetic_catalogue/versions
 curl -i http://127.0.0.1:3000/v1/datasets/synthetic_catalogue/schema
 curl -i http://127.0.0.1:3000/v1/datasets/synthetic_catalogue/quality
 curl -i http://127.0.0.1:3000/v1/datasets/synthetic_catalogue/records
+curl -i 'http://127.0.0.1:3000/v1/datasets/synthetic_catalogue/exports?version=synthetic_snapshot'
+curl -i 'http://127.0.0.1:3000/v1/datasets/synthetic_catalogue/download?format=csv'
 ```
 
 Use `-- --port <port>` to change the port. The server always binds to `127.0.0.1`.
@@ -64,8 +66,12 @@ remains discoverable. Its versions, schema, quality and records routes return
 `403 DATASET_DISABLED`, including on conditional requests. Versions and records
 accept the same `limit` range and reject cursors. Schema, quality and records
 accept an optional opaque `version` ID. The DEV records route rejects
-`filters` and `sort` parameters. Snapshot and record storage are outside
-this synthetic slice. An unavailable reader or invalid dataset metadata
+`filters` and `sort` parameters. Export discovery requires a `version`. The
+download alias accepts an optional `version` and a `format` of `csv`,
+`parquet` (the default), or `ndjson`. Both return `403 DATASET_DISABLED`
+for the disabled fixture, including requests with range or conditional headers.
+Snapshot, record and export storage are outside this synthetic slice.
+An unavailable reader or invalid dataset metadata
 returns a redacted HTTP 503. Responses use
 `Cache-Control: no-store` and include a request ID.
 This DEV slice uses the dataset, agency, freshness and problem shapes from the
