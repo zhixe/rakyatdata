@@ -2,7 +2,10 @@
 """Exercise the built synthetic RakyatData API over real loopback HTTP."""
 
 import argparse
+import csv
+import hashlib
 import http.client
+from io import StringIO
 import json
 from pathlib import Path
 from queue import Empty, Queue
@@ -30,7 +33,7 @@ def require(condition, message):
         raise SmokeFailure(message)
 
 
-def get_json(port, path, status, media_type, extra_headers=None):
+def get_response(port, path, status, extra_headers=None):
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=HTTP_TIMEOUT)
     try:
         headers = {"X-Request-ID": CALLER_REQUEST_ID}
@@ -39,7 +42,6 @@ def get_json(port, path, status, media_type, extra_headers=None):
         connection.request("GET", path, headers=headers)
         with connection.getresponse() as response:
             require(response.status == status, f"{path}: expected {status}, got {response.status}")
-            require(response.getheader("Content-Type") == media_type, f"{path}: unexpected content type")
             require(response.getheader("Cache-Control") == "no-store", f"{path}: expected no-store")
             request_ids = response.headers.get_all("X-Request-ID", [])
             require(
@@ -48,15 +50,21 @@ def get_json(port, path, status, media_type, extra_headers=None):
             )
             body = response.read(MAX_BODY_BYTES + 1)
             require(len(body) <= MAX_BODY_BYTES, f"{path}: response body exceeded the smoke bound")
-            try:
-                data = json.loads(body)
-            except (UnicodeError, ValueError) as error:
-                raise SmokeFailure(f"{path}: response body is not JSON") from error
-            return request_ids[0], data, response.headers
+            return request_ids[0], body, response.headers
     except (OSError, http.client.HTTPException) as error:
         raise SmokeFailure(f"{path}: local HTTP request failed: {error}") from error
     finally:
         connection.close()
+
+
+def get_json(port, path, status, media_type, extra_headers=None):
+    request_id, body, headers = get_response(port, path, status, extra_headers)
+    require(headers.get("Content-Type") == media_type, f"{path}: unexpected content type")
+    try:
+        data = json.loads(body)
+    except (UnicodeError, ValueError) as error:
+        raise SmokeFailure(f"{path}: response body is not JSON") from error
+    return request_id, data, headers
 
 
 def probe(port):
@@ -86,6 +94,7 @@ def probe(port):
         ("records", {"If-None-Match": "*"}),
         ("exports?version=synthetic_snapshot", {"If-None-Match": "*"}),
         ("download?format=csv", {"Range": "bytes=0-3", "If-Range": '"synthetic"'}),
+        ("exports/probe_revision", {"If-None-Match": "*", "Range": "bytes=0-3"}),
     ):
         request_ids.append(check_disabled(port, f"{DATASET_PATH}/{route}", headers))
     require(len(set(request_ids)) == len(request_ids), "request IDs were reused")
@@ -156,6 +165,60 @@ def probe_synthetic_records(port):
         )
         require("private_smoke_probe" not in json.dumps(body), f"{path}: echoed the supplied version")
 
+    probe_csv_export(port, expected["data"])
+
+
+def probe_csv_export(port, records):
+    discovery = f"{DATASET_PATH}/exports?version={SYNTHETIC_VERSION}"
+    request_id, body, _ = get_json(port, discovery, 200, "application/json")
+    require(body["request_id"] == request_id and len(body["data"]) == 1, "unexpected export listing")
+    export = body["data"][0]
+    revision = export["export_revision"]
+    require(re.fullmatch(r"[A-Za-z0-9_-]+", revision), "invalid export revision identifier")
+    target = f"{DATASET_PATH}/exports/{revision}"
+    require(
+        export["download_url"] == target and export["dataset_id"] == "synthetic_catalogue"
+        and export["version_id"] == SYNTHETIC_VERSION and export["format"] == "csv",
+        "export metadata disagreed with the synthetic snapshot",
+    )
+
+    alias = f"{DATASET_PATH}/download?format=csv"
+    for path in (alias, f"{alias}&version={SYNTHETIC_VERSION}"):
+        _, redirect, headers = get_response(port, path, 307, {"Range": "bytes=0-3"})
+        require(redirect == b"" and headers.get("Location") == target, "incorrect CSV redirect")
+        require(headers.get("X-Export-Revision") == revision, "redirect revision mismatch")
+        require(headers.get("X-Dataset-Version") == SYNTHETIC_VERSION, "redirect version mismatch")
+
+    _, payload, headers = get_response(port, target, 200)
+    require(headers.get("Content-Type", "").split(";")[0] == "text/csv", "wrong CSV media type")
+    require(headers.get("Content-Disposition", "").startswith("attachment; "), "missing CSV attachment")
+    require(headers.get("X-Dataset-Version") == SYNTHETIC_VERSION, "CSV version mismatch")
+    require(headers.get("X-Export-Revision") == revision, "CSV revision mismatch")
+    require(len(payload) == export["size_bytes"], "wrong CSV byte length")
+    digest = hashlib.sha256(payload).hexdigest()
+    require(digest == export["sha256"], "CSV bytes did not match the advertised hash")
+    require(list(csv.DictReader(StringIO(payload.decode("utf-8")))) == records, "CSV rows differed from JSON")
+    etag = headers.get("ETag", "")
+    require(etag == f'"{digest}"' and revision == f"csv_{digest}", "CSV identity did not match its bytes")
+
+    _, revalidated, headers = get_response(port, target, 304, {"If-None-Match": etag})
+    require(revalidated == b"" and headers.get("ETag") == etag, "incorrect CSV revalidation")
+    _, ranged, headers = get_response(port, target, 200, {"Range": "bytes=0-3", "If-Range": etag})
+    require(ranged == payload and "Content-Range" not in headers, "CSV range returned partial data")
+
+    for path in (
+        f"{DATASET_PATH}/download",
+        f"{alias}&version=private_export_probe",
+        f"{DATASET_PATH}/exports/private_export_probe",
+    ):
+        request_id, problem, headers = get_json(port, path, 404, "application/problem+json")
+        require(
+            problem["request_id"] == request_id and problem["code"] == "NOT_FOUND",
+            "unexpected missing export problem",
+        )
+        require("private_export_probe" not in json.dumps(problem), "problem echoed export input")
+        require("Location" not in headers and "ETag" not in headers, "problem exposed export headers")
+
 
 def report_probe(port, check, outcomes):
     try:
@@ -217,7 +280,7 @@ def main():
     except (SmokeFailure, OSError, subprocess.SubprocessError) as error:
         print(f"API HTTP smoke test failed: {error}", file=sys.stderr)
         return 1
-    print("API HTTP smoke test passed: default denials and opt-in synthetic records")
+    print("API HTTP smoke test passed: default denials, synthetic records and CSV export")
     return 0
 
 

@@ -1,5 +1,7 @@
 //! Synthetic catalogue metadata server for local development.
 
+mod csv_export;
+
 use axum::{
     Extension, Json, Router,
     extract::{
@@ -7,12 +9,13 @@ use axum::{
         rejection::{PathRejection, QueryRejection},
     },
     http::{
-        HeaderValue, StatusCode,
+        HeaderMap, HeaderValue, StatusCode,
         header::{CACHE_CONTROL, CONTENT_TYPE},
     },
     response::{IntoResponse, Response},
     routing::get,
 };
+use csv_export::CsvExport;
 use percent_encoding::percent_decode_str;
 use rakyatdata_core::{
     catalogue::{
@@ -344,6 +347,10 @@ fn router<R: CatalogueReader + Send + 'static>(reader: R) -> Router {
         .route("/v1/datasets/{id}/quality", get(snapshot_metadata::<R>))
         .route("/v1/datasets/{id}/records", get(records::<R>))
         .route("/v1/datasets/{id}/exports", get(exports::<R>))
+        .route(
+            "/v1/datasets/{id}/exports/{revision}",
+            get(export_revision::<R>),
+        )
         .route("/v1/datasets/{id}/download", get(download::<R>))
         .with_state(Arc::new(reader))
 }
@@ -540,45 +547,108 @@ async fn records<R: CatalogueReader + Send>(
 
 async fn exports<R: CatalogueReader + Send>(
     State(reader): State<Arc<R>>,
+    artifact: Option<Extension<Arc<CsvExport>>>,
     path: Result<Path<String>, PathRejection>,
     RawQuery(raw): RawQuery,
     query: Result<Query<ExportQuery>, QueryRejection>,
 ) -> Response {
     let request_id = next_request_id();
-    let error = match query {
+    let result = match query {
         Ok(Query(query))
             if raw.as_deref().is_none_or(valid_query_encoding)
                 && VersionId::new(&query.version).is_ok() =>
         {
-            snapshot_error(reader.as_ref(), path).await
+            read_csv_export(reader.as_ref(), path, artifact, Some(&query.version)).await
         }
-        _ => ApiError::InvalidRequest("Invalid export query"),
+        _ => Err(ApiError::InvalidRequest("Invalid export query")),
     };
-    problem(error, &request_id)
+    match result {
+        Ok(artifact) => respond(
+            Ok(DetailEnvelope {
+                data: [artifact.metadata()],
+                request_id: &request_id,
+            }),
+            &request_id,
+        ),
+        Err(error) => problem(error, &request_id),
+    }
 }
 
 async fn download<R: CatalogueReader + Send>(
     State(reader): State<Arc<R>>,
+    artifact: Option<Extension<Arc<CsvExport>>>,
     path: Result<Path<String>, PathRejection>,
     RawQuery(raw): RawQuery,
     query: Result<Query<DownloadQuery>, QueryRejection>,
 ) -> Response {
     let request_id = next_request_id();
-    let error = match query {
+    let result = match query {
         Ok(Query(query))
             if raw.as_deref().is_none_or(valid_query_encoding)
                 && valid_snapshot_version(query.version.as_deref()) =>
         {
             match query.format {
-                DownloadFormat::Unsupported => ApiError::UnsupportedFormat,
+                DownloadFormat::Unsupported => Err(ApiError::UnsupportedFormat),
                 DownloadFormat::Csv | DownloadFormat::Parquet | DownloadFormat::Ndjson => {
-                    snapshot_error(reader.as_ref(), path).await
+                    read_csv_export(reader.as_ref(), path, artifact, query.version.as_deref())
+                        .await
+                        .and_then(|artifact| match query.format {
+                            DownloadFormat::Csv => Ok(artifact),
+                            _ => Err(ApiError::NotFound),
+                        })
                 }
             }
         }
-        _ => ApiError::InvalidRequest("Invalid download query"),
+        _ => Err(ApiError::InvalidRequest("Invalid download query")),
     };
-    problem(error, &request_id)
+    match result {
+        Ok(artifact) => with_response_headers(artifact.redirect(), &request_id),
+        Err(error) => problem(error, &request_id),
+    }
+}
+
+async fn export_revision<R: CatalogueReader + Send>(
+    State(reader): State<Arc<R>>,
+    artifact: Option<Extension<Arc<CsvExport>>>,
+    path: Result<Path<(String, String)>, PathRejection>,
+    headers: HeaderMap,
+) -> Response {
+    let request_id = next_request_id();
+    let result = match path {
+        Ok(Path((id, revision)))
+            if !revision.is_empty()
+                && revision
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')) =>
+        {
+            read_csv_export(reader.as_ref(), Ok(Path(id)), artifact, None)
+                .await
+                .and_then(|artifact| {
+                    if revision == artifact.revision() {
+                        Ok(artifact.response(&headers))
+                    } else {
+                        Err(ApiError::NotFound)
+                    }
+                })
+        }
+        _ => Err(ApiError::InvalidRequest("Invalid export revision")),
+    };
+    match result {
+        Ok(response) => with_response_headers(response, &request_id),
+        Err(error) => problem(error, &request_id),
+    }
+}
+
+async fn read_csv_export<R: CatalogueReader>(
+    reader: &R,
+    path: Result<Path<String>, PathRejection>,
+    artifact: Option<Extension<Arc<CsvExport>>>,
+    version: Option<&str>,
+) -> Result<Arc<CsvExport>, ApiError> {
+    let dataset = read_enabled_dataset(reader, path).await?;
+    let Extension(artifact) = artifact.ok_or(ApiError::Unavailable)?;
+    artifact.check_access(dataset, version)?;
+    Ok(artifact)
 }
 
 async fn snapshot_error<R: CatalogueReader>(
@@ -710,7 +780,9 @@ async fn main() -> io::Result<()> {
         snapshot: options.snapshot,
     });
     let app = match options.snapshot {
-        Some(snapshot) => app.layer(Extension(snapshot)),
+        Some(snapshot) => app
+            .layer(Extension(snapshot))
+            .layer(Extension(Arc::new(CsvExport::new(snapshot)))),
         None => app,
     };
     axum::serve(listener, app).await
@@ -1410,15 +1482,25 @@ mod tests {
 
     #[tokio::test]
     async fn local_snapshot_cannot_override_catalogue_access_or_identity() {
-        let disabled =
-            router(FixtureOverrideReader { enabled: false }).layer(Extension(SYNTHETIC_SNAPSHOT));
+        let artifact = Arc::new(CsvExport::new(SYNTHETIC_SNAPSHOT));
+        let disabled = router(FixtureOverrideReader { enabled: false })
+            .layer(Extension(SYNTHETIC_SNAPSHOT))
+            .layer(Extension(Arc::clone(&artifact)));
         let uri = format!("/v1/datasets/{FIXTURE_ID}/records?version=other_version");
+        assert_conditional_request_is_forbidden(disabled.clone(), &uri).await;
+        let uri = format!("/v1/datasets/{FIXTURE_ID}/exports/{}", artifact.revision());
         assert_conditional_request_is_forbidden(disabled, &uri).await;
 
-        let unrelated =
-            router(FixtureOverrideReader { enabled: true }).layer(Extension(SYNTHETIC_SNAPSHOT));
+        let unrelated = router(FixtureOverrideReader { enabled: true })
+            .layer(Extension(SYNTHETIC_SNAPSHOT))
+            .layer(Extension(Arc::clone(&artifact)));
         assert_unavailable(unrelated.clone(), "/v1/datasets/another_dataset/records").await;
-        assert_unavailable(unrelated, "/v1/datasets/another_dataset/freshness").await;
+        assert_unavailable(unrelated.clone(), "/v1/datasets/another_dataset/freshness").await;
+        let uri = format!(
+            "/v1/datasets/another_dataset/exports/{}",
+            artifact.revision()
+        );
+        assert_unavailable(unrelated, &uri).await;
     }
 
     #[test]
@@ -1456,6 +1538,8 @@ mod tests {
             ("exports", "Invalid export query"),
             ("exports?version=", "Invalid export query"),
             ("exports?version=opaque&format=csv", "Invalid export query"),
+            ("exports/csv%2Fprivate", "Invalid export revision"),
+            ("exports/%FF", "Invalid export revision"),
             ("download?version=%FF", "Invalid download query"),
             ("download?format=%zz", "Invalid download query"),
             (
@@ -1489,7 +1573,7 @@ mod tests {
 
     #[tokio::test]
     async fn export_routes_fail_closed_without_export_storage() {
-        for suffix in ["exports?version=opaque", "download"] {
+        for suffix in ["exports?version=opaque", "download", "exports/csv_opaque"] {
             let uri = format!("/v1/datasets/{FIXTURE_ID}/{suffix}");
             assert_unavailable(router(FailingReader), &uri).await;
             assert_unavailable(router(FixtureOverrideReader { enabled: true }), &uri).await;
