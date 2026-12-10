@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 2026-12-10: Add a local DEV opt-in for reading one immutable synthetic
+  record. Advance the workspace version to `0.1.0-dev.12` (issue #94).
+
 - 2026-12-10: Enforce disabled-dataset policy on export discovery and the
   download alias. Advance the workspace version to `0.1.0-dev.11` (issue #92).
 

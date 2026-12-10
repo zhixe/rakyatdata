@@ -18,6 +18,7 @@ HTTP_TIMEOUT = 3
 MAX_BODY_BYTES = 4096
 CALLER_REQUEST_ID = "api-smoke-caller"
 DATASET_PATH = "/v1/datasets/synthetic_catalogue"
+SYNTHETIC_VERSION = "synthetic_records_v1"
 
 
 class SmokeFailure(Exception):
@@ -111,17 +112,62 @@ def check_disabled(port, path, request_headers):
     return request_id
 
 
-def report_probe(port, outcomes):
+def probe_synthetic_records(port):
+    _, detail, _ = get_json(port, DATASET_PATH, 200, "application/json")
+    _, listing, _ = get_json(port, "/v1/datasets?enabled=true", 200, "application/json")
+    require(
+        detail["data"]["enabled"] is True and detail["data"]["current_version"] == SYNTHETIC_VERSION,
+        "synthetic dataset did not advertise its readable snapshot",
+    )
+    require(listing["data"] == [detail["data"]], "synthetic list and detail disagreed")
+    freshness_id, freshness, _ = get_json(port, f"{DATASET_PATH}/freshness", 200, "application/json")
+    expected_freshness = {"status": "unknown", "retrieved_at": None, "source_published_at": None}
+    require(
+        freshness == {"data": expected_freshness, "request_id": freshness_id},
+        "synthetic dataset reported incorrect freshness",
+    )
+
+    records_path = f"{DATASET_PATH}/records"
+    expected = {
+        "data": [{"id": "fixture_a", "title_en": "Synthetic A"}],
+        "next_cursor": None,
+        "metadata": {
+            "dataset_id": "synthetic_catalogue",
+            "version_id": SYNTHETIC_VERSION,
+            "source": detail["data"]["source"],
+            "publisher": detail["data"]["publisher"],
+            "license": "CC0-1.0",
+            "freshness": expected_freshness,
+        },
+    }
+    for path in (records_path, f"{records_path}?version={SYNTHETIC_VERSION}&limit=1"):
+        _, body, _ = get_json(port, path, 200, "application/json")
+        require(body == expected, f"{path}: unexpected synthetic records or provenance")
+
+    for query, status, code in (
+        ("version=private_smoke_probe", 404, "NOT_FOUND"),
+        ("version=%00", 400, "INVALID_REQUEST"),
+    ):
+        path = f"{records_path}?{query}"
+        request_id, body, _ = get_json(port, path, status, "application/problem+json")
+        require(
+            body["code"] == code and body["request_id"] == request_id,
+            f"{path}: unexpected records error",
+        )
+        require("private_smoke_probe" not in json.dumps(body), f"{path}: echoed the supplied version")
+
+
+def report_probe(port, check, outcomes):
     try:
-        probe(port)
+        check(port)
     except Exception as error:
         outcomes.put(error)
     else:
         outcomes.put(None)
 
 
-def run(binary):
-    process = subprocess.Popen([str(binary), "--port", "0"], stdout=subprocess.PIPE)
+def run(binary, check, *args):
+    process = subprocess.Popen([str(binary), "--port", "0", *args], stdout=subprocess.PIPE)
     announcements = Queue()
     reader = Thread(target=lambda: announcements.put(process.stdout.readline(128)), daemon=True)
     checker = None
@@ -136,7 +182,7 @@ def run(binary):
         port = int(match[1])
         require(1 <= port <= 65535, "API announced an invalid listener port")
         outcomes = Queue()
-        checker = Thread(target=report_probe, args=(port, outcomes), daemon=True)
+        checker = Thread(target=report_probe, args=(port, check, outcomes), daemon=True)
         checker.start()
         try:
             failure = outcomes.get(timeout=PROBE_TIMEOUT)
@@ -165,11 +211,13 @@ def main():
     parser.add_argument("binary", type=Path, help="path to the built rakyatdata-api executable")
     args = parser.parse_args()
     try:
-        run(args.binary.resolve(strict=True))
+        binary = args.binary.resolve(strict=True)
+        run(binary, probe)
+        run(binary, probe_synthetic_records, "--synthetic-records")
     except (SmokeFailure, OSError, subprocess.SubprocessError) as error:
         print(f"API HTTP smoke test failed: {error}", file=sys.stderr)
         return 1
-    print("API HTTP smoke test passed: liveness, dataset detail, records and export denials")
+    print("API HTTP smoke test passed: default denials and opt-in synthetic records")
     return 0
 
 

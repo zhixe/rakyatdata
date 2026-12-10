@@ -70,7 +70,7 @@ accept an optional opaque `version` ID. The DEV records route rejects
 download alias accepts an optional `version` and a `format` of `csv`,
 `parquet` (the default), or `ndjson`. Both return `403 DATASET_DISABLED`
 for the disabled fixture, including requests with range or conditional headers.
-Snapshot, record and export storage are outside this synthetic slice.
+The default server has no readable snapshot or export storage.
 An unavailable reader or invalid dataset metadata
 returns a redacted HTTP 503. Responses use
 `Cache-Control: no-store` and include a request ID.
@@ -78,9 +78,22 @@ This DEV slice uses the dataset, agency, freshness and problem shapes from the
 [draft contract](contracts/openapi.yaml). Hosted authentication, rate limiting,
 database access and live data connectors remain future work.
 
+### Try a synthetic record
+
+Launch a second loopback server with a readable, in-memory snapshot:
+
+```sh
+cargo run --locked -p rakyatdata-api -- --port 3001 --synthetic-records
+curl 'http://127.0.0.1:3001/v1/datasets/synthetic_catalogue/records?version=synthetic_records_v1'
+```
+
+The snapshot contains one generated record under CC0-1.0. Omit `version` to
+read the current snapshot. The opt-in requires no external services. Download
+and export storage are still pending.
+
 ## DEV checks
 
-Both Rust CI jobs exercise the compiled API over loopback. To run that check
+Both Rust CI jobs exercise both startup modes over loopback. To run that check
 from the RakyatData repository root:
 
 ```sh
