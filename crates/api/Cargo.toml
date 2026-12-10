@@ -13,6 +13,7 @@ axum = { version = "=0.8.9", default-features = false, features = ["http1", "jso
 percent-encoding = "=2.3.2"
 rakyatdata-core = { path = "../core" }
 serde = { version = "=1.0.229", default-features = false, features = ["derive"] }
+sha2 = { version = "=0.11.2", default-features = false }
 tokio = { version = "=1.54.1", default-features = false, features = ["macros", "net", "rt"] }
 url = { version = "=2.5.9", default-features = false }
 

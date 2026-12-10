@@ -88,8 +88,20 @@ curl 'http://127.0.0.1:3001/v1/datasets/synthetic_catalogue/records?version=synt
 ```
 
 The snapshot contains one generated record under CC0-1.0. Omit `version` to
-read the current snapshot. The opt-in requires no external services. Download
-and export storage are still pending.
+read the current snapshot. The opt-in requires no external services.
+
+Discover the CSV revision and download the same pinned snapshot:
+
+```sh
+curl 'http://127.0.0.1:3001/v1/datasets/synthetic_catalogue/exports?version=synthetic_records_v1'
+curl -L 'http://127.0.0.1:3001/v1/datasets/synthetic_catalogue/download?version=synthetic_records_v1&format=csv'
+```
+
+Discovery includes the CSV SHA-256 and byte length. The download redirects to a
+revision URL with a strong ETag. CSV is the only generated export in this
+profile, so send `format=csv` explicitly. The artifact is kept in memory.
+Responses use `no-store`. The revision link points to the CSV while the
+version manifest endpoint is pending.
 
 ## DEV checks
 

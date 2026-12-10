@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 2026-12-10: Expose deterministic CSV discovery and immutable downloads for
+  the local synthetic snapshot. Advance the workspace version to
+  `0.1.0-dev.13` (issue #96).
+
 - 2026-12-10: Add a local DEV opt-in for reading one immutable synthetic
   record. Advance the workspace version to `0.1.0-dev.12` (issue #94).
 
