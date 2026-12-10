@@ -1,7 +1,7 @@
 //! Synthetic catalogue metadata server for local development.
 
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     extract::{
         Path, Query, RawQuery, State,
         rejection::{PathRejection, QueryRejection},
@@ -39,6 +39,19 @@ const FIXTURE_AGENCY: PublicAgency = PublicAgency {
     name: "RakyatData synthetic agency",
 };
 static NEXT_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
+const UNKNOWN_FRESHNESS: Freshness = Freshness {
+    status: "unknown",
+    retrieved_at: None,
+    source_published_at: None,
+};
+const SYNTHETIC_SNAPSHOT: SyntheticSnapshot = SyntheticSnapshot {
+    version: "synthetic_records_v1",
+    license: "CC0-1.0",
+    record: SyntheticRecord {
+        id: "fixture_a",
+        title_en: "Synthetic A",
+    },
+};
 
 #[derive(Serialize)]
 struct DetailEnvelope<'a, T> {
@@ -51,6 +64,66 @@ struct Freshness {
     status: &'static str,
     retrieved_at: Option<String>,
     source_published_at: Option<String>,
+}
+
+#[derive(Clone, Copy)]
+struct SyntheticSnapshot {
+    version: &'static str,
+    license: &'static str,
+    record: SyntheticRecord,
+}
+
+impl SyntheticSnapshot {
+    fn for_dataset(self, dataset: &CatalogueDataset) -> Option<Self> {
+        (dataset.enabled && dataset.dataset_id == FIXTURE_ID).then_some(self)
+    }
+
+    fn records(
+        self,
+        dataset: CatalogueDataset,
+        version: Option<&str>,
+    ) -> Result<RecordPage, ApiError> {
+        let dataset = PublicDataset::project(dataset, Some(self))?;
+        let license = dataset.license.ok_or(ApiError::Unavailable)?;
+        if version.is_some_and(|version| version != self.version) {
+            return Err(ApiError::NotFound);
+        }
+        Ok(RecordPage {
+            data: [self.record],
+            next_cursor: None,
+            metadata: Provenance {
+                dataset_id: dataset.id,
+                version_id: self.version,
+                source: dataset.source,
+                publisher: dataset.publisher,
+                license,
+                freshness: UNKNOWN_FRESHNESS,
+            },
+        })
+    }
+}
+
+#[derive(Clone, Copy, Serialize)]
+struct SyntheticRecord {
+    id: &'static str,
+    title_en: &'static str,
+}
+
+#[derive(Serialize)]
+struct RecordPage {
+    data: [SyntheticRecord; 1],
+    next_cursor: Option<String>,
+    metadata: Provenance,
+}
+
+#[derive(Serialize)]
+struct Provenance {
+    dataset_id: String,
+    version_id: &'static str,
+    source: String,
+    publisher: String,
+    license: String,
+    freshness: Freshness,
 }
 
 #[derive(Serialize)]
@@ -149,10 +222,11 @@ struct PublicDataset {
     agency_ids: Vec<String>,
 }
 
-impl TryFrom<CatalogueDataset> for PublicDataset {
-    type Error = CatalogueError;
-
-    fn try_from(dataset: CatalogueDataset) -> Result<Self, Self::Error> {
+impl PublicDataset {
+    fn project(
+        dataset: CatalogueDataset,
+        snapshot: Option<SyntheticSnapshot>,
+    ) -> Result<Self, CatalogueError> {
         let source = Url::parse(&dataset.source_url).map_err(|_| CatalogueError::Unavailable)?;
         if dataset.agency_ids.is_empty()
             || source.scheme() != "https"
@@ -166,13 +240,16 @@ impl TryFrom<CatalogueDataset> for PublicDataset {
             return Err(CatalogueError::Unavailable);
         }
 
+        let current_version = snapshot
+            .and_then(|snapshot| snapshot.for_dataset(&dataset))
+            .map(|snapshot| snapshot.version.to_owned());
         Ok(Self {
             id: dataset.dataset_id,
             publisher: dataset.publisher,
             source: source.into(),
             license: dataset.license,
             enabled: dataset.enabled,
-            current_version: None,
+            current_version,
             agency_ids: dataset.agency_ids,
         })
     }
@@ -320,6 +397,7 @@ async fn list_agencies(
 
 async fn list_datasets<R: CatalogueReader + Send>(
     State(reader): State<Arc<R>>,
+    snapshot: Option<Extension<SyntheticSnapshot>>,
     RawQuery(raw): RawQuery,
     query: Result<Query<ListQuery>, QueryRejection>,
 ) -> Response {
@@ -328,7 +406,12 @@ async fn list_datasets<R: CatalogueReader + Send>(
         Ok(Query(query))
             if query.valid_filters() && valid_page_query(query.limit, raw.as_deref()) =>
         {
-            list_fixture(reader.as_ref(), &query).await
+            list_fixture(
+                reader.as_ref(),
+                &query,
+                snapshot.map(|Extension(snapshot)| snapshot),
+            )
+            .await
         }
         _ => Err(ApiError::InvalidRequest("Invalid catalogue query")),
     };
@@ -345,10 +428,11 @@ async fn list_datasets<R: CatalogueReader + Send>(
 async fn list_fixture<R: CatalogueReader>(
     reader: &R,
     query: &ListQuery,
+    snapshot: Option<SyntheticSnapshot>,
 ) -> Result<Vec<PublicDataset>, ApiError> {
     match get_dataset(reader, FIXTURE_ID).await {
         Ok(dataset) => {
-            let dataset = PublicDataset::try_from(dataset)?;
+            let dataset = PublicDataset::project(dataset, snapshot)?;
             Ok(query
                 .matches(&dataset)
                 .then_some(dataset)
@@ -362,32 +446,32 @@ async fn list_fixture<R: CatalogueReader>(
 
 async fn dataset<R: CatalogueReader + Send>(
     State(reader): State<Arc<R>>,
-    path: Result<Path<String>, PathRejection>,
-) -> Response {
-    let request_id = next_request_id();
-    let result = read_dataset(reader.as_ref(), path)
-        .await
-        .and_then(PublicDataset::try_from);
-    respond_detail(result, &request_id)
-}
-
-async fn freshness<R: CatalogueReader + Send>(
-    State(reader): State<Arc<R>>,
+    snapshot: Option<Extension<SyntheticSnapshot>>,
     path: Result<Path<String>, PathRejection>,
 ) -> Response {
     let request_id = next_request_id();
     let result = read_dataset(reader.as_ref(), path)
         .await
         .and_then(|dataset| {
-            if dataset.dataset_id != FIXTURE_ID || dataset.enabled {
+            PublicDataset::project(dataset, snapshot.map(|Extension(snapshot)| snapshot))
+        });
+    respond_detail(result, &request_id)
+}
+
+async fn freshness<R: CatalogueReader + Send>(
+    State(reader): State<Arc<R>>,
+    snapshot: Option<Extension<SyntheticSnapshot>>,
+    path: Result<Path<String>, PathRejection>,
+) -> Response {
+    let request_id = next_request_id();
+    let result = read_dataset(reader.as_ref(), path)
+        .await
+        .and_then(|dataset| {
+            if dataset.dataset_id != FIXTURE_ID || (dataset.enabled && snapshot.is_none()) {
                 return Err(CatalogueError::Unavailable);
             }
 
-            Ok(Freshness {
-                status: "unknown",
-                retrieved_at: None,
-                source_published_at: None,
-            })
+            Ok(UNKNOWN_FRESHNESS)
         });
     respond_detail(result, &request_id)
 }
@@ -429,21 +513,29 @@ async fn snapshot_metadata<R: CatalogueReader + Send>(
 
 async fn records<R: CatalogueReader + Send>(
     State(reader): State<Arc<R>>,
+    snapshot: Option<Extension<SyntheticSnapshot>>,
     path: Result<Path<String>, PathRejection>,
     RawQuery(raw): RawQuery,
     query: Result<Query<RecordQuery>, QueryRejection>,
 ) -> Response {
     let request_id = next_request_id();
-    let error = match query {
+    let result = match query {
         Ok(Query(query))
             if valid_page_query(query.limit, raw.as_deref())
                 && valid_snapshot_version(query.version.as_deref()) =>
         {
-            snapshot_error(reader.as_ref(), path).await
+            read_enabled_dataset(reader.as_ref(), path)
+                .await
+                .and_then(|dataset| {
+                    snapshot
+                        .and_then(|Extension(snapshot)| snapshot.for_dataset(&dataset))
+                        .ok_or(ApiError::Unavailable)?
+                        .records(dataset, query.version.as_deref())
+                })
         }
-        _ => ApiError::InvalidRequest("Invalid record query"),
+        _ => Err(ApiError::InvalidRequest("Invalid record query")),
     };
-    problem(error, &request_id)
+    respond(result, &request_id)
 }
 
 async fn exports<R: CatalogueReader + Send>(
@@ -493,11 +585,21 @@ async fn snapshot_error<R: CatalogueReader>(
     reader: &R,
     path: Result<Path<String>, PathRejection>,
 ) -> ApiError {
-    match read_dataset(reader, path).await {
-        Ok(dataset) if !dataset.enabled => ApiError::DatasetDisabled,
-        Ok(_) => ApiError::Unavailable,
-        Err(error) => error.into(),
+    read_enabled_dataset(reader, path)
+        .await
+        .err()
+        .unwrap_or(ApiError::Unavailable)
+}
+
+async fn read_enabled_dataset<R: CatalogueReader>(
+    reader: &R,
+    path: Result<Path<String>, PathRejection>,
+) -> Result<CatalogueDataset, ApiError> {
+    let dataset = read_dataset(reader, path).await?;
+    if !dataset.enabled {
+        return Err(ApiError::DatasetDisabled);
     }
+    Ok(dataset)
 }
 
 async fn read_dataset<R: CatalogueReader>(
@@ -538,7 +640,10 @@ fn with_response_headers(mut response: Response, request_id: &str) -> Response {
     response
 }
 
-struct SyntheticReader;
+#[derive(Default)]
+struct SyntheticReader {
+    snapshot: Option<SyntheticSnapshot>,
+}
 
 impl CatalogueReader for SyntheticReader {
     async fn find_dataset(
@@ -549,35 +654,66 @@ impl CatalogueReader for SyntheticReader {
             dataset_id: FIXTURE_ID.to_owned(),
             publisher: "RakyatData synthetic fixture".to_owned(),
             source_url: format!("https://{FIXTURE_HOST}/catalogue"),
-            license: None,
-            enabled: false,
+            license: self.snapshot.map(|snapshot| snapshot.license.to_owned()),
+            enabled: self.snapshot.is_some(),
             agency_ids: vec![FIXTURE_AGENCY.id.to_owned()],
         }))
     }
 }
 
-fn port(mut args: impl Iterator<Item = String>) -> io::Result<u16> {
-    match (args.next(), args.next(), args.next()) {
-        (None, None, None) => Ok(3000),
-        (Some(option), Some(value), None) if option == "--port" => value.parse().map_err(|_| {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "port must be an integer in 0..=65535",
-            )
-        }),
-        _ => Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "usage: rakyatdata-api [--port PORT]",
-        )),
+struct StartupOptions {
+    port: u16,
+    snapshot: Option<SyntheticSnapshot>,
+}
+
+impl StartupOptions {
+    fn parse(mut args: impl Iterator<Item = String>) -> io::Result<Self> {
+        let mut port = None;
+        let mut snapshot = None;
+        while let Some(option) = args.next() {
+            match option.as_str() {
+                "--port" if port.is_none() => {
+                    port = Some(
+                        args.next()
+                            .and_then(|value| value.parse().ok())
+                            .ok_or_else(|| {
+                                io::Error::new(
+                                    io::ErrorKind::InvalidInput,
+                                    "port must be an integer in 0..=65535",
+                                )
+                            })?,
+                    );
+                }
+                "--synthetic-records" if snapshot.is_none() => snapshot = Some(SYNTHETIC_SNAPSHOT),
+                _ => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "usage: rakyatdata-api [--port PORT] [--synthetic-records]",
+                    ));
+                }
+            }
+        }
+        Ok(Self {
+            port: port.unwrap_or(3000),
+            snapshot,
+        })
     }
 }
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> io::Result<()> {
-    let address = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port(std::env::args().skip(1))?);
+    let options = StartupOptions::parse(std::env::args().skip(1))?;
+    let address = SocketAddrV4::new(Ipv4Addr::LOCALHOST, options.port);
     let listener = TcpListener::bind(address).await?;
     println!("Listening on http://{}", listener.local_addr()?);
-    axum::serve(listener, router(SyntheticReader)).await
+    let app = router(SyntheticReader {
+        snapshot: options.snapshot,
+    });
+    let app = match options.snapshot {
+        Some(snapshot) => app.layer(Extension(snapshot)),
+        None => app,
+    };
+    axum::serve(listener, app).await
 }
 
 #[cfg(test)]
@@ -656,7 +792,7 @@ mod tests {
     #[tokio::test]
     async fn returns_public_fixture_metadata() {
         let uri = format!("/v1/datasets/{FIXTURE_ID}");
-        let (status, content_type, body) = request(router(SyntheticReader), &uri).await;
+        let (status, content_type, body) = request(router(SyntheticReader::default()), &uri).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(content_type, "application/json");
         assert_eq!(
@@ -674,13 +810,13 @@ mod tests {
                 "request_id": &body["request_id"]
             })
         );
-        let (_, _, again) = request(router(SyntheticReader), &uri).await;
+        let (_, _, again) = request(router(SyntheticReader::default()), &uri).await;
         assert_ne!(body["request_id"], again["request_id"]);
     }
 
     #[tokio::test]
     async fn returns_unknown_freshness_for_the_uningested_fixture() {
-        let app = router(SyntheticReader);
+        let app = router(SyntheticReader::default());
         let uri = format!("/v1/datasets/{FIXTURE_ID}/freshness");
         let (status, content_type, body) = request(app.clone(), &uri).await;
         assert_eq!(status, StatusCode::OK);
@@ -728,7 +864,7 @@ mod tests {
     async fn distinguishes_malformed_and_unknown_ids() {
         for id in ["Invalid", "%FF"] {
             assert_problem(
-                router(SyntheticReader),
+                router(SyntheticReader::default()),
                 &format!("/v1/datasets/{id}"),
                 StatusCode::BAD_REQUEST,
                 "invalid-request",
@@ -738,7 +874,7 @@ mod tests {
             .await;
         }
         assert_problem(
-            router(SyntheticReader),
+            router(SyntheticReader::default()),
             "/v1/datasets/missing",
             StatusCode::NOT_FOUND,
             "not-found",
@@ -762,7 +898,7 @@ mod tests {
             .await;
         }
         assert_problem(
-            router(SyntheticReader),
+            router(SyntheticReader::default()),
             "/v1/datasets/missing/freshness",
             StatusCode::NOT_FOUND,
             "not-found",
@@ -774,7 +910,7 @@ mod tests {
 
     #[tokio::test]
     async fn lists_the_same_dataset_as_the_detail_route() {
-        let app = router(SyntheticReader);
+        let app = router(SyntheticReader::default());
         let (_, _, detail) = request(app.clone(), &format!("/v1/datasets/{FIXTURE_ID}")).await;
         for uri in [
             "/v1/datasets",
@@ -798,7 +934,7 @@ mod tests {
 
     #[tokio::test]
     async fn excludes_the_fixture_using_either_filter() {
-        let app = router(SyntheticReader);
+        let app = router(SyntheticReader::default());
         for uri in [
             "/v1/datasets?enabled=true",
             "/v1/datasets?agency_id=another_agency",
@@ -869,7 +1005,7 @@ mod tests {
 
     #[tokio::test]
     async fn lists_the_synthetic_agency_at_default_and_boundary_limits() {
-        let app = router(SyntheticReader);
+        let app = router(SyntheticReader::default());
         for uri in [
             "/v1/agencies",
             "/v1/agencies?limit=1",
@@ -891,7 +1027,7 @@ mod tests {
 
     #[tokio::test]
     async fn rejects_invalid_duplicate_and_unsupported_agency_query_fields() {
-        let app = router(SyntheticReader);
+        let app = router(SyntheticReader::default());
         for uri in [
             "/v1/agencies?limit=0",
             "/v1/agencies?limit=1001",
@@ -920,7 +1056,7 @@ mod tests {
 
     #[tokio::test]
     async fn discovered_agency_id_matches_dataset_detail_and_filter() {
-        let app = router(SyntheticReader);
+        let app = router(SyntheticReader::default());
         let (_, _, agencies) = request(app.clone(), "/v1/agencies").await;
         let agency_id = agencies["data"][0]["id"].as_str().unwrap();
         let (_, _, detail) = request(app.clone(), &format!("/v1/datasets/{FIXTURE_ID}")).await;
@@ -996,7 +1132,7 @@ mod tests {
             id: DatasetId<'_>,
         ) -> Result<Option<CatalogueDataset>, CatalogueUnavailable> {
             let fixture_id = DatasetId::new(FIXTURE_ID).unwrap();
-            Ok(SyntheticReader
+            Ok(SyntheticReader::default()
                 .find_dataset(fixture_id)
                 .await?
                 .map(|mut dataset| {
@@ -1042,7 +1178,7 @@ mod tests {
 
     #[tokio::test]
     async fn disabled_versions_are_forbidden_even_with_conditional_requests() {
-        let app = router(SyntheticReader);
+        let app = router(SyntheticReader::default());
         for query in ["", "?limit=1", "?limit=1000"] {
             let uri = format!("/v1/datasets/{FIXTURE_ID}/versions{query}");
             assert_conditional_request_is_forbidden(app.clone(), &uri).await;
@@ -1098,7 +1234,7 @@ mod tests {
     #[tokio::test]
     async fn versions_distinguish_missing_datasets_and_unavailable_version_storage() {
         assert_problem(
-            router(SyntheticReader),
+            router(SyntheticReader::default()),
             "/v1/datasets/missing/versions",
             StatusCode::NOT_FOUND,
             "not-found",
@@ -1114,7 +1250,7 @@ mod tests {
     #[tokio::test]
     async fn disabled_snapshot_metadata_is_forbidden_even_with_conditional_requests() {
         for route in ["schema", "quality"] {
-            let app = router(SyntheticReader);
+            let app = router(SyntheticReader::default());
             for query in ["", "?version=opaque%2Bversion"] {
                 let uri = format!("/v1/datasets/{FIXTURE_ID}/{route}{query}");
                 assert_conditional_request_is_forbidden(app.clone(), &uri).await;
@@ -1177,7 +1313,7 @@ mod tests {
     async fn snapshot_metadata_distinguishes_missing_datasets_and_unavailable_storage() {
         for route in ["schema", "quality"] {
             assert_problem(
-                router(SyntheticReader),
+                router(SyntheticReader::default()),
                 &format!("/v1/datasets/missing/{route}"),
                 StatusCode::NOT_FOUND,
                 "not-found",
@@ -1193,7 +1329,7 @@ mod tests {
 
     #[tokio::test]
     async fn disabled_records_are_forbidden_even_with_conditional_requests() {
-        let app = router(SyntheticReader);
+        let app = router(SyntheticReader::default());
         for query in ["", "?limit=1", "?limit=1000&version=opaque%2Bversion"] {
             let uri = format!("/v1/datasets/{FIXTURE_ID}/records{query}");
             assert_conditional_request_is_forbidden(app.clone(), &uri).await;
@@ -1259,7 +1395,7 @@ mod tests {
     #[tokio::test]
     async fn records_distinguish_missing_datasets_and_unavailable_storage() {
         assert_problem(
-            router(SyntheticReader),
+            router(SyntheticReader::default()),
             "/v1/datasets/missing/records",
             StatusCode::NOT_FOUND,
             "not-found",
@@ -1270,6 +1406,47 @@ mod tests {
         let uri = format!("/v1/datasets/{FIXTURE_ID}/records?version=opaque");
         assert_unavailable(router(FailingReader), &uri).await;
         assert_unavailable(router(FixtureOverrideReader { enabled: true }), &uri).await;
+    }
+
+    #[tokio::test]
+    async fn local_snapshot_cannot_override_catalogue_access_or_identity() {
+        let disabled =
+            router(FixtureOverrideReader { enabled: false }).layer(Extension(SYNTHETIC_SNAPSHOT));
+        let uri = format!("/v1/datasets/{FIXTURE_ID}/records?version=other_version");
+        assert_conditional_request_is_forbidden(disabled, &uri).await;
+
+        let unrelated =
+            router(FixtureOverrideReader { enabled: true }).layer(Extension(SYNTHETIC_SNAPSHOT));
+        assert_unavailable(unrelated.clone(), "/v1/datasets/another_dataset/records").await;
+        assert_unavailable(unrelated, "/v1/datasets/another_dataset/freshness").await;
+    }
+
+    #[test]
+    fn startup_options_require_a_single_explicit_snapshot_opt_in() {
+        let parse = |args: &[&str]| StartupOptions::parse(args.iter().map(|arg| (*arg).to_owned()));
+        let standard = parse(&[]).unwrap();
+        assert_eq!(standard.port, 3000);
+        assert!(standard.snapshot.is_none());
+
+        for args in [
+            ["--synthetic-records", "--port", "0"],
+            ["--port", "0", "--synthetic-records"],
+        ] {
+            let options = parse(&args).unwrap();
+            assert_eq!(options.port, 0);
+            assert!(options.snapshot.is_some());
+        }
+        for args in [
+            &["--synthetic-records", "--synthetic-records"][..],
+            &["--port", "0", "--port", "1"],
+            &["--port"],
+            &["--port", "65536"],
+        ] {
+            assert_eq!(
+                parse(args).err().unwrap().kind(),
+                io::ErrorKind::InvalidInput
+            );
+        }
     }
 
     #[tokio::test]
