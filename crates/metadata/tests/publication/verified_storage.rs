@@ -1,9 +1,12 @@
 use std::{
-    fs::DirBuilder,
-    io::{Read, Seek},
-    os::unix::fs::DirBuilderExt,
+    fs::{self, DirBuilder},
+    io::{BufRead, BufReader, Read, Seek, Write},
+    net::TcpStream,
+    os::unix::fs::{DirBuilderExt, PermissionsExt},
     path::Path,
-    sync::Arc,
+    process::{Child, Command, Stdio},
+    sync::{Arc, mpsc},
+    thread,
 };
 
 use arrow_array::{ArrayRef, RecordBatch, StringArray};
@@ -44,6 +47,77 @@ const STORE_LIMITS: StoreLimits = StoreLimits {
     max_store_bytes: 4 * 1024,
     max_entries: 4,
 };
+
+struct Api(Child, u16);
+
+impl Api {
+    fn start(socket: &str, directory: &Path) -> Self {
+        let mut child =
+            Command::new(std::env::var_os("RAKYATDATA_TEST_API").expect("API binary required"))
+                .args(["--port", "0", "--persisted-records"])
+                .env("RAKYATDATA_DB_SOCKET", socket)
+                .env("RAKYATDATA_DB_USER", "snapshot_reader")
+                .env("RAKYATDATA_DB_NAME", "rakyatdata_ci")
+                .env("RAKYATDATA_ARTIFACT_DIR", directory)
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap();
+        let stdout = child.stdout.take().unwrap();
+        let (sender, receiver) = mpsc::channel();
+        let reader = thread::spawn(move || {
+            let mut announcement = String::new();
+            let result = BufReader::new(stdout).read_line(&mut announcement);
+            let _ = sender.send(result.map(|_| announcement));
+        });
+        let announcement = match receiver.recv_timeout(std::time::Duration::from_secs(10)) {
+            Ok(Ok(announcement)) => announcement,
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = reader.join();
+                panic!("API failed to announce a loopback listener");
+            }
+        };
+        reader.join().unwrap();
+        let port = announcement
+            .trim()
+            .strip_prefix("Listening on http://127.0.0.1:")
+            .and_then(|value| value.parse().ok());
+        let Some(port) = port else {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("API announced an invalid loopback listener");
+        };
+        Self(child, port)
+    }
+
+    fn get(&self, path: &str, status: u16) -> serde_json::Value {
+        let mut stream = TcpStream::connect(("127.0.0.1", self.1)).unwrap();
+        stream
+            .set_read_timeout(Some(std::time::Duration::from_secs(10)))
+            .unwrap();
+        write!(
+            stream,
+            "GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+        )
+        .unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        let (headers, body) = response.split_once("\r\n\r\n").unwrap();
+        assert!(
+            headers.starts_with(&format!("HTTP/1.1 {status} ")),
+            "{headers}"
+        );
+        serde_json::from_str(body).unwrap()
+    }
+}
+
+impl Drop for Api {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
 
 fn fixture_parquet() -> Vec<u8> {
     let schema = Arc::new(Schema::new(
@@ -329,6 +403,61 @@ async fn published_pointer_reopens_the_verified_normalized_artifact() {
         .unwrap(),
         [(EVENT.to_owned(), sequence, VERSION.to_owned(), manifest_url)]
     );
+    let path = format!("/v1/datasets/{DATASET}/records");
+    for _ in 0..2 {
+        let api = Api::start(&socket, &store_path);
+        let body = api.get(&path, 200);
+        assert_eq!(
+            body["data"],
+            serde_json::json!([{"id":"fixture_a","title_en":"Synthetic A"}])
+        );
+        assert_eq!(body["metadata"]["version_id"], VERSION);
+        assert_eq!(body["metadata"]["publisher"], ATTRIBUTION);
+        assert_eq!(body["metadata"]["license"], LICENSE);
+        let unknown = api.get(&format!("{path}?version=private_probe"), 404);
+        assert_eq!(unknown["code"], "NOT_FOUND");
+        assert!(!unknown.to_string().contains("private_probe"));
+        assert_eq!(
+            api.get("/v1/datasets/synthetic_dataset/records", 403)["code"],
+            "DATASET_DISABLED"
+        );
+        assert_eq!(
+            api.get("/v1/datasets/missing_dataset/records", 404)["code"],
+            "NOT_FOUND"
+        );
+    }
+    let api = Api::start(&socket, &store_path);
+    let stored_path = store_path.join(&storage_key);
+    fs::set_permissions(&stored_path, fs::Permissions::from_mode(0o600)).unwrap();
+    fs::remove_file(&stored_path).unwrap();
+    let missing = api.get(&path, 503);
+    assert_eq!(missing["code"], "UNAVAILABLE");
+    assert!(!missing.to_string().contains(&socket));
+    fs::write(&stored_path, &parquet).unwrap();
+    fs::set_permissions(&stored_path, fs::Permissions::from_mode(0o400)).unwrap();
+    assert_eq!(api.get(&path, 200)["metadata"]["version_id"], VERSION);
+    fs::set_permissions(&stored_path, fs::Permissions::from_mode(0o600)).unwrap();
+    fs::write(&stored_path, b"corrupted").unwrap();
+    let unavailable = api.get(&path, 503);
+    assert_eq!(unavailable["code"], "UNAVAILABLE");
+    assert!(!unavailable.to_string().contains(&socket));
+    sqlx::query("ALTER ROLE snapshot_reader NOLOGIN")
+        .execute(&observer)
+        .await
+        .unwrap();
+    sqlx::query(
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'snapshot_reader'",
+    )
+    .execute(&observer)
+    .await
+    .unwrap();
+    let database_down = api.get(&path, 503);
+    assert_eq!(database_down["code"], "UNAVAILABLE");
+    assert!(!database_down.to_string().contains(&socket));
+    sqlx::query("ALTER ROLE snapshot_reader LOGIN")
+        .execute(&observer)
+        .await
+        .unwrap();
     writer.close().await;
     observer.close().await;
 }

@@ -19,7 +19,9 @@ BEGIN
 END
 $guard$;
 GRANT USAGE ON SCHEMA rakyatdata TO rakyatdata_snapshot_read;
-GRANT SELECT (dataset_id, enabled) ON rakyatdata.dataset TO rakyatdata_snapshot_read;
+GRANT SELECT (dataset_id, enabled, source_url) ON rakyatdata.dataset TO rakyatdata_snapshot_read;
+GRANT SELECT (dataset_id, version_id, source_attribution, source_license)
+    ON rakyatdata.dataset_version TO rakyatdata_snapshot_read;
 GRANT SELECT (dataset_id, version_id, generation) ON rakyatdata.current_version TO rakyatdata_snapshot_read;
 GRANT SELECT (dataset_id, version_id, role, ordinal, sha256, partition_key, row_count)
     ON rakyatdata.version_artifact TO rakyatdata_snapshot_read;

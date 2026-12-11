@@ -114,6 +114,29 @@ canonical JSON object containing the ordered `fields` array, with object keys
 sorted lexicographically. The manifest timestamps date the synthetic fixture's
 publication to the repository. Its source publication time is unknown.
 
+### Query the persisted synthetic fixture
+
+On Unix, the separate persisted profile reads the published
+`verified_storage_dataset` using a PostgreSQL Unix socket and a private artifact
+directory. Its API exposes `/health` and
+`/v1/datasets/verified_storage_dataset/records`. The existing synthetic profile
+provides catalogue, schema, manifest, and export routes.
+
+Set `RAKYATDATA_DB_SOCKET` to the absolute Unix socket directory,
+`RAKYATDATA_DB_NAME` to the database name, `RAKYATDATA_DB_USER` to a login
+with both the catalogue and snapshot read capabilities, and
+`RAKYATDATA_ARTIFACT_DIR` to the absolute private store directory. The profile
+expects a previously published synthetic snapshot with one artifact and one
+record, with UTF-8 `id` and `title_en` fields. Start it with:
+
+```sh
+cargo run --locked -p rakyatdata-api -- --port 3002 --persisted-records
+curl 'http://127.0.0.1:3002/v1/datasets/verified_storage_dataset/records'
+```
+
+The socket and artifact directory must be accessible to the process. The
+disposable PostgreSQL test harness creates and publishes its own fixture.
+
 ## DEV checks
 
 Both Rust CI jobs exercise both startup modes over loopback. To run that check
