@@ -16,5 +16,12 @@ sqlx = { version = "=0.9.1", default-features = false, features = ["runtime-toki
 tokio = { version = "=1.54.1", default-features = false, features = ["macros", "rt"] }
 rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 
+[target.'cfg(unix)'.dev-dependencies]
+arrow-array = "=60.2.0"
+arrow-schema = "=60.2.0"
+parquet = { version = "=60.2.0", default-features = false, features = ["arrow"] }
+rakyatdata-artifacts = { path = "../artifacts" }
+sha2 = { version = "=0.11.2", default-features = false }
+
 [lints]
 workspace = true

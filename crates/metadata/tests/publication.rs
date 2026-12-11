@@ -1,5 +1,9 @@
 //! Publication integration lane; it runs only in the isolated PostgreSQL 18 harness.
 
+#[cfg(unix)]
+#[path = "publication/verified_storage.rs"]
+mod verified_storage;
+
 use std::{path::Path, time::Duration};
 
 use rakyatdata_core::{
