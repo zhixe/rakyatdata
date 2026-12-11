@@ -16,6 +16,8 @@ pub mod job_lease;
 pub use job_lease::PgJobLeaser;
 pub mod publication;
 pub use publication::PgPublisher;
+pub mod snapshot_reader;
+pub use snapshot_reader::PgSnapshotReader;
 
 /// PostgreSQL implementation of the catalogue read port.
 ///

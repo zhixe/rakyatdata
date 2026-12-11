@@ -21,7 +21,7 @@ use rakyatdata_core::{
         Publisher, RunIdentity, VersionArtifactRecord, VersionRecord,
     },
 };
-use rakyatdata_metadata::PgPublisher;
+use rakyatdata_metadata::{PgPublisher, PgSnapshotReader};
 use sha2::{Digest, Sha256};
 
 use super::{connect_pool, generation, writer_pool};
@@ -244,6 +244,43 @@ async fn published_pointer_reopens_the_verified_normalized_artifact() {
         size_bytes: u64::try_from(committed.size_bytes).unwrap(),
     };
     assert_eq!(committed_receipt, artifact);
+    let restricted_pool = connect_pool("snapshot_reader").await;
+    let reader = PgSnapshotReader::new(restricted_pool.clone());
+    let snapshot = reader.current(dataset_id).await.unwrap().unwrap();
+    assert_eq!(snapshot.version_id, VERSION);
+    assert_eq!(snapshot.generation, 1);
+    assert_eq!(snapshot.artifacts.len(), 1);
+    assert_eq!(snapshot.artifacts[0].sha256, artifact.sha256);
+    assert_eq!(snapshot.artifacts[0].size_bytes, artifact.size_bytes);
+    assert_eq!(snapshot.artifacts[0].partition_key, JOB);
+    assert_eq!(snapshot.artifacts[0].row_count, 1);
+    assert!(
+        reader
+            .current(DatasetId::new("absent").unwrap())
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        reader
+            .current(DatasetId::new("synthetic_dataset").unwrap())
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        sqlx::query("SELECT access_url FROM rakyatdata.source")
+            .execute(&restricted_pool)
+            .await
+            .is_err()
+    );
+    assert!(
+        sqlx::query("UPDATE rakyatdata.current_version SET generation = 2")
+            .execute(&restricted_pool)
+            .await
+            .is_err()
+    );
+    restricted_pool.close().await;
     let mut file = LocalArtifactStore::new(&store_path, STORE_LIMITS)
         .unwrap()
         .open_verified(committed_receipt)
