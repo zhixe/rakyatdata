@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 2026-12-11: Add a local profile for querying a persisted synthetic
+  snapshot. Advance the workspace version to `0.1.0-dev.18` (issue #106).
+
 - 2026-12-11: Exercise snapshot reader behavior at empty and bounded
   artifact sets. Advance the workspace version to `0.1.0-dev.17` (issue #104).
 

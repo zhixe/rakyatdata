@@ -192,6 +192,7 @@ grep -F 'snapshot capability role must not inherit other roles' "$scratch/snapsh
 "${psql[@]}" -c 'REVOKE catalogue_owner FROM rakyatdata_snapshot_read'
 "${psql[@]}" -c 'CREATE ROLE snapshot_reader LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT NOREPLICATION NOBYPASSRLS'
 "${psql[@]}" -c 'GRANT rakyatdata_snapshot_read TO snapshot_reader'
+"${psql[@]}" -c 'GRANT rakyatdata_catalogue_read TO snapshot_reader'
 "${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/snapshot-reader.sql"
 "${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/snapshot-reader.sql"
 "${psql[@]}" -c 'CREATE ROLE sqlx_describe LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT NOREPLICATION NOBYPASSRLS'
@@ -209,6 +210,8 @@ export SQLX_OFFLINE=false
 cargo sqlx prepare --check --workspace -- --locked --all-targets --all-features
 
 export SQLX_OFFLINE=true
+cargo build --locked --offline -p rakyatdata-api
+export RAKYATDATA_TEST_API="${CARGO_TARGET_DIR:-$root/target}/debug/rakyatdata-api"
 cargo test --locked --offline -p rakyatdata-metadata --test catalogue -- --ignored
 cargo test --locked --offline -p rakyatdata-metadata --test publication -- --ignored --test-threads=1
 "${psql[@]}" -f "$root/tests/database/sqlx-job-lease.sql"

@@ -17,6 +17,7 @@ tokio = { version = "=1.54.1", default-features = false, features = ["macros", "
 rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 
 [target.'cfg(unix)'.dev-dependencies]
+serde_json = "=1.0.154"
 arrow-array = "=60.2.0"
 arrow-schema = "=60.2.0"
 parquet = { version = "=60.2.0", default-features = false, features = ["arrow"] }

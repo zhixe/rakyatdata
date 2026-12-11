@@ -1,6 +1,8 @@
 //! Synthetic catalogue metadata server for local development.
 
 mod csv_export;
+#[cfg(unix)]
+mod persisted;
 mod representation;
 mod synthetic_metadata;
 
@@ -768,12 +770,17 @@ impl CatalogueReader for SyntheticReader {
 struct StartupOptions {
     port: u16,
     snapshot: Option<SyntheticSnapshot>,
+    persisted: bool,
 }
 
 impl StartupOptions {
     fn parse(mut args: impl Iterator<Item = String>) -> io::Result<Self> {
         let mut port = None;
         let mut snapshot = None;
+        #[cfg(unix)]
+        let mut persisted = false;
+        #[cfg(not(unix))]
+        let persisted = false;
         while let Some(option) = args.next() {
             match option.as_str() {
                 "--port" if port.is_none() => {
@@ -789,6 +796,8 @@ impl StartupOptions {
                     );
                 }
                 "--synthetic-records" if snapshot.is_none() => snapshot = Some(SYNTHETIC_SNAPSHOT),
+                #[cfg(unix)]
+                "--persisted-records" if !persisted => persisted = true,
                 _ => {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidInput,
@@ -800,6 +809,7 @@ impl StartupOptions {
         Ok(Self {
             port: port.unwrap_or(3000),
             snapshot,
+            persisted,
         })
     }
 }
@@ -807,6 +817,16 @@ impl StartupOptions {
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> io::Result<()> {
     let options = StartupOptions::parse(std::env::args().skip(1))?;
+    if options.persisted && options.snapshot.is_some() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "choose one local profile",
+        ));
+    }
+    #[cfg(unix)]
+    if options.persisted {
+        return persisted::serve(options.port).await;
+    }
     let address = SocketAddrV4::new(Ipv4Addr::LOCALHOST, options.port);
     let listener = TcpListener::bind(address).await?;
     println!("Listening on http://{}", listener.local_addr()?);
