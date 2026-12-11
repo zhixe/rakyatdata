@@ -17,6 +17,78 @@ use rakyatdata_core::{
 use rakyatdata_metadata::PgPublisher;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions, PgSslMode};
 
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 fixtures; run via database CI script"]
+async fn zz_snapshot_reader_enforces_artifact_boundaries() {
+    use rakyatdata_metadata::{PgSnapshotReader, snapshot_reader::SnapshotUnavailable};
+
+    let owner = connect_pool(&std::env::var("PGUSER").unwrap()).await;
+    sqlx::raw_sql(
+        "INSERT INTO rakyatdata.dataset
+           (dataset_id, publisher, source_url, license, cadence, evidence_date, enabled)
+         SELECT id, 'Synthetic publisher', 'https://example.invalid/boundary',
+                'CC0-1.0', 'daily', DATE '2026-12-11', true
+         FROM unnest(ARRAY['boundary_empty', 'boundary_full', 'boundary_over']) AS id;
+         INSERT INTO rakyatdata.schema_version
+           (dataset_id, schema_fingerprint, schema_algorithm, canonical_schema)
+         SELECT id, decode(repeat('ab', 32), 'hex'), 'test', '{}'::jsonb
+         FROM unnest(ARRAY['boundary_empty', 'boundary_full', 'boundary_over']) AS id;
+         INSERT INTO rakyatdata.dataset_version
+           (dataset_id, version_id, schema_fingerprint, source_attribution, source_license,
+            transform_revision, first_retrieved_at, published_at, canonical_identity_preimage,
+            first_publication_manifest, snapshot_fingerprint, fingerprint_algorithm)
+         SELECT id, 'version-1', decode(repeat('ab', 32), 'hex'), 'Synthetic publisher',
+                'CC0-1.0', 'test', now(), now(), '{}'::jsonb, '{}'::jsonb,
+                decode(repeat('cd', 32), 'hex'), 'rakyatdata.snapshot.v1'
+         FROM unnest(ARRAY['boundary_empty', 'boundary_full', 'boundary_over']) AS id;
+         INSERT INTO rakyatdata.current_version (dataset_id, version_id, generation, updated_at)
+         SELECT id, 'version-1', 1, now()
+         FROM unnest(ARRAY['boundary_empty', 'boundary_full', 'boundary_over']) AS id;
+         INSERT INTO rakyatdata.artifact_blob (sha256, size_bytes, storage_key, verified_at)
+         VALUES (decode(repeat('ef', 32), 'hex'), 42, 'boundary-only', now());
+         INSERT INTO rakyatdata.version_artifact
+           (dataset_id, version_id, role, ordinal, sha256, partition_key, row_count)
+         SELECT id, 'version-1', 'normalized', ordinal,
+                decode(repeat('ef', 32), 'hex'), 'partition-' || ordinal::text, ordinal
+         FROM (VALUES ('boundary_full', 999), ('boundary_over', 1000)) AS limits(id, max_ordinal)
+         CROSS JOIN LATERAL generate_series(max_ordinal, 0, -1) AS ordinal;",
+    )
+    .execute(&owner)
+    .await
+    .unwrap();
+
+    let reader_pool = connect_pool("snapshot_reader").await;
+    let reader = PgSnapshotReader::new(reader_pool.clone());
+    assert_eq!(
+        reader
+            .current(DatasetId::new("boundary_empty").unwrap())
+            .await,
+        Err(SnapshotUnavailable)
+    );
+    let full = reader
+        .current(DatasetId::new("boundary_full").unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(full.version_id, "version-1");
+    assert_eq!(full.generation, 1);
+    assert_eq!(full.artifacts.len(), 1000);
+    for (ordinal, artifact) in full.artifacts.iter().enumerate() {
+        assert_eq!(artifact.partition_key, format!("partition-{ordinal}"));
+        assert_eq!(artifact.row_count, ordinal as u64);
+        assert_eq!(artifact.sha256, [0xef; 32]);
+        assert_eq!(artifact.size_bytes, 42);
+    }
+    assert_eq!(
+        reader
+            .current(DatasetId::new("boundary_over").unwrap())
+            .await,
+        Err(SnapshotUnavailable)
+    );
+    reader_pool.close().await;
+    owner.close().await;
+}
+
 async fn connect_pool(username: &str) -> sqlx::PgPool {
     let socket = std::env::var("RAKYATDATA_TEST_SOCKET").expect("isolated socket required");
     assert!(socket.starts_with("/tmp/rakyatdata-ci."));

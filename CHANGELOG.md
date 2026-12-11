@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 2026-12-11: Exercise snapshot reader behavior at empty and bounded
+  artifact sets. Advance the workspace version to `0.1.0-dev.17` (issue #104).
+
 - 2026-12-11: Add a restricted reader for committed snapshot artifact
   receipts. Advance the workspace version to `0.1.0-dev.16` (issue #102).
 
