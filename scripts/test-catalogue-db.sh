@@ -175,6 +175,25 @@ grep -F 'event reader capability role must not inherit other roles' "$scratch/ev
 "${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/event-reader.sql"
 # PostgreSQL checks table privileges while describing statements, so query
 # preparation uses a disposable login holding exactly the two capabilities.
+if "${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/snapshot-reader.sql"; then
+    echo "Missing snapshot capability unexpectedly accepted" >&2; exit 1
+fi
+"${psql[@]}" -c 'CREATE ROLE rakyatdata_snapshot_read LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'
+if "${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/snapshot-reader.sql"; then
+    echo "Unsafe snapshot login capability unexpectedly accepted" >&2; exit 1
+fi
+"${psql[@]}" -c 'DROP ROLE rakyatdata_snapshot_read'
+"${psql[@]}" -c 'CREATE ROLE rakyatdata_snapshot_read NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'
+"${psql[@]}" -c 'GRANT catalogue_owner TO rakyatdata_snapshot_read WITH INHERIT TRUE, SET FALSE, ADMIN FALSE'
+if "${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/snapshot-reader.sql" >"$scratch/snapshot-membership-negative.log" 2>&1; then
+    echo "Snapshot capability parent membership unexpectedly accepted" >&2; exit 1
+fi
+grep -F 'snapshot capability role must not inherit other roles' "$scratch/snapshot-membership-negative.log"
+"${psql[@]}" -c 'REVOKE catalogue_owner FROM rakyatdata_snapshot_read'
+"${psql[@]}" -c 'CREATE ROLE snapshot_reader LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT NOREPLICATION NOBYPASSRLS'
+"${psql[@]}" -c 'GRANT rakyatdata_snapshot_read TO snapshot_reader'
+"${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/snapshot-reader.sql"
+"${psql[@]}" -c 'SET ROLE catalogue_owner' -f "$root/provisioning/snapshot-reader.sql"
 "${psql[@]}" -c 'CREATE ROLE sqlx_describe LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT NOREPLICATION NOBYPASSRLS'
 "${psql[@]}" -c 'GRANT rakyatdata_catalogue_read, rakyatdata_publication_write, rakyatdata_job_lease, rakyatdata_event_read TO sqlx_describe'
 # Only the disposable cluster receives synthetic data.

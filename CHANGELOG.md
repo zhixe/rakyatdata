@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 2026-12-11: Add a restricted reader for committed snapshot artifact
+  receipts. Advance the workspace version to `0.1.0-dev.16` (issue #102).
+
 - 2026-12-10: Verify that the PostgreSQL publisher can commit and reopen a
   real stored synthetic Parquet artifact. Advance the workspace version to
   `0.1.0-dev.15` (issue #100).
