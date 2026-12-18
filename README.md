@@ -139,8 +139,9 @@ disposable PostgreSQL test harness creates and publishes its own fixture.
 
 ## DEV checks
 
-Both Rust CI jobs exercise both startup modes over loopback. To run that check
-from the RakyatData repository root:
+Both Rust toolchain jobs verify rejected startup options and exercise the
+default catalogue and in-memory synthetic profiles over loopback. To run those
+checks from the RakyatData repository root:
 
 ```sh
 cargo build --locked -p rakyatdata-api
@@ -149,5 +150,10 @@ python scripts/test-api-http.py target/debug/rakyatdata-api
 
 On Windows, use `target/debug/rakyatdata-api.exe`. The smoke check chooses a free
 loopback port and stops the server when it finishes.
+
+The PostgreSQL 18 CI job exercises the Unix persisted profile. To run the same
+check on Unix with PostgreSQL 18 and the matching SQLx CLI installed, use
+`bash scripts/test-catalogue-db.sh sqlx-check`. The harness starts a disposable
+database and publishes the synthetic fixture before testing the API over loopback.
 
 Install the toolchain specified in `rust-toolchain.toml` using rustup. From the workspace root, run `cargo fmt --all -- --check`, `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings`, `cargo test --locked --workspace --all-features`, and `cargo doc --locked --workspace --no-deps`. See [workspace acceptance](docs/dev-workspace.md) for CI and the TLS policy. No live services or source credentials are required.

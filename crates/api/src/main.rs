@@ -799,10 +799,11 @@ impl StartupOptions {
                 #[cfg(unix)]
                 "--persisted-records" if !persisted => persisted = true,
                 _ => {
-                    return Err(io::Error::new(
-                        io::ErrorKind::InvalidInput,
-                        "usage: rakyatdata-api [--port PORT] [--synthetic-records]",
-                    ));
+                    #[cfg(unix)]
+                    let usage = "usage: rakyatdata-api [--port PORT] [--synthetic-records | --persisted-records]";
+                    #[cfg(not(unix))]
+                    let usage = "usage: rakyatdata-api [--port PORT] [--synthetic-records]";
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, usage));
                 }
             }
         }

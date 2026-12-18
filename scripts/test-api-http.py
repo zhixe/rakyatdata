@@ -7,6 +7,7 @@ import hashlib
 import http.client
 from io import StringIO
 import json
+import os
 from pathlib import Path
 from queue import Empty, Queue
 import re
@@ -31,6 +32,31 @@ class SmokeFailure(Exception):
 def require(condition, message):
     if not condition:
         raise SmokeFailure(message)
+
+
+def require_startup_failure(binary, args, diagnostic):
+    result = subprocess.run(
+        [str(binary), "--port", "0", *args],
+        capture_output=True,
+        env={key: value for key, value in os.environ.items() if not key.startswith("RAKYATDATA_")},
+        timeout=STARTUP_TIMEOUT,
+    )
+    require(result.returncode != 0, f"{args}: expected startup to fail")
+    require(not result.stdout, f"{args}: startup failure wrote to stdout")
+    require(diagnostic in result.stderr, f"{args}: expected startup diagnostic {diagnostic!r}")
+
+
+def probe_startup_usage(binary):
+    usage = b"usage: rakyatdata-api [--port PORT]"
+    if os.name == "posix":
+        usage += b" [--synthetic-records | --persisted-records]"
+        require_startup_failure(
+            binary, ["--synthetic-records", "--persisted-records"], b"choose one local profile"
+        )
+    else:
+        usage += b" [--synthetic-records]"
+        require_startup_failure(binary, ["--persisted-records"], usage)
+    require_startup_failure(binary, ["--unknown"], usage)
 
 
 def get_response(port, path, status, extra_headers=None):
@@ -338,12 +364,13 @@ def main():
     args = parser.parse_args()
     try:
         binary = args.binary.resolve(strict=True)
+        probe_startup_usage(binary)
         run(binary, probe)
         run(binary, probe_synthetic_records, "--synthetic-records")
     except (SmokeFailure, OSError, subprocess.SubprocessError) as error:
         print(f"API HTTP smoke test failed: {error}", file=sys.stderr)
         return 1
-    print("API HTTP smoke test passed: default denials, synthetic records, provenance and CSV export")
+    print("API HTTP smoke test passed: startup usage, default denials, synthetic records, provenance and CSV export")
     return 0
 
 
