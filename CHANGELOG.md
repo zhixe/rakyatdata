@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 2026-12-18: Prepare deterministic national blood donations Parquet and its
+  version receipt offline. Advance the workspace version to `0.1.0-dev.22`
+  (issue #114).
+
 - 2026-12-18: Validate a local national blood donations Parquet file before
   ingestion. Advance the workspace version to `0.1.0-dev.21` (issue #112).
 
