@@ -48,10 +48,10 @@ const STORE_LIMITS: StoreLimits = StoreLimits {
     max_entries: 4,
 };
 
-struct Api(Child, u16);
+pub(super) struct Api(Child, u16);
 
 impl Api {
-    fn start(socket: &str, directory: &Path) -> Self {
+    pub(super) fn start(socket: &str, directory: &Path) -> Self {
         let mut child =
             Command::new(std::env::var_os("RAKYATDATA_TEST_API").expect("API binary required"))
                 .args(["--port", "0", "--persisted-records"])
@@ -91,7 +91,7 @@ impl Api {
         Self(child, port)
     }
 
-    fn get(&self, path: &str, status: u16) -> serde_json::Value {
+    pub(super) fn get(&self, path: &str, status: u16) -> serde_json::Value {
         let mut stream = TcpStream::connect(("127.0.0.1", self.1)).unwrap();
         stream
             .set_read_timeout(Some(std::time::Duration::from_secs(10)))
@@ -108,7 +108,25 @@ impl Api {
             headers.starts_with(&format!("HTTP/1.1 {status} ")),
             "{headers}"
         );
-        serde_json::from_str(body).unwrap()
+        assert!(
+            headers
+                .lines()
+                .any(|line| line.eq_ignore_ascii_case("cache-control: no-store"))
+        );
+        let request_id = headers
+            .lines()
+            .find_map(|line| {
+                let (name, value) = line.split_once(':')?;
+                name.eq_ignore_ascii_case("x-request-id")
+                    .then(|| value.trim())
+            })
+            .expect("request ID header");
+        assert!(!request_id.is_empty());
+        let body: serde_json::Value = serde_json::from_str(body).unwrap();
+        if status >= 400 {
+            assert_eq!(body["request_id"], request_id);
+        }
+        body
     }
 }
 
@@ -414,6 +432,10 @@ async fn published_pointer_reopens_the_verified_normalized_artifact() {
         assert_eq!(body["metadata"]["version_id"], VERSION);
         assert_eq!(body["metadata"]["publisher"], ATTRIBUTION);
         assert_eq!(body["metadata"]["license"], LICENSE);
+        assert_eq!(
+            api.get(&format!("{path}?cursor=private_probe"), 400)["code"],
+            "INVALID_REQUEST"
+        );
         let unknown = api.get(&format!("{path}?version=private_probe"), 404);
         assert_eq!(unknown["code"], "NOT_FOUND");
         assert!(!unknown.to_string().contains("private_probe"));

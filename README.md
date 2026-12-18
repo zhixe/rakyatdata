@@ -4,7 +4,7 @@
 
 An independent open-source initiative to unify official Malaysian open data through a Rust-powered, standardized and versioned API.
 
-> Status: synthetic-only DEV. The catalogue and agency endpoints run on loopback with fixture data. RakyatData is an independent project.
+> Status: local DEV. The default catalogue and agency endpoints run on loopback with fixture data. RakyatData is an independent project.
 
 ## Start here
 
@@ -146,6 +146,23 @@ curl 'http://127.0.0.1:3002/v1/datasets/verified_storage_dataset/records'
 
 The socket and artifact directory must be accessible to the process. The
 disposable PostgreSQL test harness creates and publishes its own fixture.
+
+The persisted profile also serves a committed national blood donations snapshot
+when its catalogue row is enabled in the disposable database and its normalized
+artifact is in the configured store. The application registry keeps the source
+disabled by default. For an enabled fixture, read a page over loopback:
+
+```sh
+curl 'http://127.0.0.1:3002/v1/datasets/blood_donations/records?limit=100'
+```
+
+Records contain `date`, `blood_type`, and `donations`, sorted by date and group.
+The default limit is 100 and the maximum is 1000. Send the returned `next_cursor`
+unchanged to continue. An optional `version` pins the read to the current
+committed version. A cursor for a different version receives `409`. Restart the
+read to select the new version. The response carries source and license
+attribution. National counts reflect participating reporting sites, as described
+in the [government data registry](docs/government-data-registry.md).
 
 ### Validate an official dataset file locally
 

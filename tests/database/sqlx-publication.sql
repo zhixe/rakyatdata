@@ -7,7 +7,7 @@ INSERT INTO rakyatdata.dataset (dataset_id,publisher,source_url,license,cadence,
  ('publication_dataset','Synthetic publisher','https://example.invalid/publication','CC-BY-4.0','daily',DATE '2026-01-01',true),
  ('concurrent_dataset','Synthetic publisher','https://example.invalid/concurrent','CC-BY-4.0','daily',DATE '2026-01-01',true),
  ('verified_storage_dataset','Synthetic publisher','https://example.invalid/verified-storage','CC0-1.0','daily',DATE '2026-12-10',true),
- ('blood_donations','Ministry of Health Malaysia and National Blood Centre','https://example.invalid/blood-donations','CC-BY-4.0','daily',DATE '2026-12-18',true);
+ ('blood_donations','Ministry of Health Malaysia and National Blood Centre','https://data.gov.my/data-catalogue/blood_donations','CC-BY-4.0','daily',DATE '2026-12-18',true);
 INSERT INTO rakyatdata.source (dataset_id,source_id,access_url,source_type,cadence,evidence_date,config_revision) VALUES
  ('publication_dataset','publication_source','https://example.invalid/private','parquet','daily',DATE '2026-01-01','v1'),
  ('publication_dataset','changed_source','https://example.invalid/changed','parquet','daily',DATE '2026-01-01','v2'),
