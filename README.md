@@ -164,6 +164,22 @@ the ministry's reporting system. See the
 [government data registry](docs/government-data-registry.md) for attribution
 and source coverage.
 
+### Prepare a versioned snapshot locally
+
+Use the same trusted source file to create a normalized Parquet file and print
+its snapshot receipt as JSON:
+
+```sh
+cargo run --locked -p rakyatdata-sources --bin prepare-blood-donations -- path/to/blood_donations.parquet path/to/normalized.parquet
+```
+
+Choose a new output filename in an existing directory on a filesystem that
+supports hard links. The command sorts the validated rows by date and blood
+group, then installs the completed file. The receipt includes the logical
+version, source attribution, row count, and SHA-256 digests for both files.
+Equivalent rows produce the same version and normalized bytes with the locked
+encoder. The receipt and file are a candidate for a later publication transaction.
+
 ## DEV checks
 
 Both Rust toolchain jobs verify rejected startup options and exercise the

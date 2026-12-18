@@ -1167,7 +1167,7 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
 name = "rakyatdata-api"
-version = "0.1.0-dev.21"
+version = "0.1.0-dev.22"
 dependencies = [
  "arrow-array",
  "arrow-schema",
@@ -1189,7 +1189,7 @@ dependencies = [
 
 [[package]]
 name = "rakyatdata-artifacts"
-version = "0.1.0-dev.21"
+version = "0.1.0-dev.22"
 dependencies = [
  "libc",
  "rakyatdata-core",
@@ -1198,14 +1198,14 @@ dependencies = [
 
 [[package]]
 name = "rakyatdata-core"
-version = "0.1.0-dev.21"
+version = "0.1.0-dev.22"
 dependencies = [
  "sha2",
 ]
 
 [[package]]
 name = "rakyatdata-metadata"
-version = "0.1.0-dev.21"
+version = "0.1.0-dev.22"
 dependencies = [
  "arrow-array",
  "arrow-schema",
@@ -1221,13 +1221,16 @@ dependencies = [
 
 [[package]]
 name = "rakyatdata-sources"
-version = "0.1.0-dev.21"
+version = "0.1.0-dev.22"
 dependencies = [
  "arrow-array",
  "arrow-schema",
  "bytes",
  "parquet",
  "rakyatdata-core",
+ "serde",
+ "serde_json",
+ "sha2",
  "url",
 ]
 
