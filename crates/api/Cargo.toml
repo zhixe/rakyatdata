@@ -8,6 +8,9 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
+[features]
+staging = []
+
 [dependencies]
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
 percent-encoding = "=2.3.2"

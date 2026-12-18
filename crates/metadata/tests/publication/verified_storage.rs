@@ -180,6 +180,10 @@ async fn published_pointer_reopens_the_verified_normalized_artifact() {
     let store_path = Path::new(&socket).join(DATASET);
     DirBuilder::new().mode(0o700).create(&store_path).unwrap();
     let parquet = fixture_parquet();
+    assert_eq!(
+        parquet.as_slice(),
+        include_bytes!("../../../api/fixtures/staging.parquet")
+    );
     let artifact = LocalArtifactStore::new(&store_path, STORE_LIMITS)
         .unwrap()
         .put(parquet.as_slice())

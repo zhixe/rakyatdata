@@ -1,6 +1,8 @@
 //! Local Unix profile for published Parquet snapshots.
 
 mod blood_donations;
+#[cfg(feature = "staging")]
+pub(super) mod staging;
 
 use std::{
     io,
@@ -21,7 +23,7 @@ use axum::{
     response::Response,
     routing::get,
 };
-use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
+use parquet::{arrow::arrow_reader::ParquetRecordBatchReaderBuilder, file::reader::ChunkReader};
 use rakyatdata_artifacts::{Artifact, LocalArtifactStore, StoreLimits};
 use rakyatdata_core::{catalogue::get_dataset, domain::DatasetId};
 use rakyatdata_metadata::{PgCatalogueReader, snapshot_reader::PgSnapshotReader};
@@ -39,6 +41,7 @@ use crate::{
 };
 
 const MAX_ARTIFACT_BYTES: u64 = 1024 * 1024;
+const SYNTHETIC_DATASET: &str = "verified_storage_dataset";
 
 struct LocalState {
     pool: PgPool,
@@ -129,28 +132,9 @@ async fn records(
     query: Result<Query<PersistedRecordQuery>, QueryRejection>,
 ) -> Response {
     let request_id = next_request_id();
-    let query = match query {
-        Ok(Query(query))
-            if valid_page_query(query.limit, raw.as_deref())
-                && valid_snapshot_version(query.version.as_deref()) =>
-        {
-            query
-        }
-        _ => {
-            return problem(
-                ApiError::InvalidRequest("Invalid record query"),
-                &request_id,
-            );
-        }
-    };
-    let Path(id) = match path {
-        Ok(path) => path,
-        Err(_) => {
-            return problem(
-                ApiError::InvalidRequest("Invalid dataset identifier"),
-                &request_id,
-            );
-        }
+    let (id, query) = match parse_records(path, raw, query) {
+        Ok(parsed) => parsed,
+        Err(error) => return problem(error, &request_id),
     };
     if id == blood_donations::DATASET {
         return respond(
@@ -168,22 +152,64 @@ async fn records(
     respond(result, &request_id)
 }
 
+fn parse_records(
+    path: Result<Path<String>, PathRejection>,
+    raw: Option<String>,
+    query: Result<Query<PersistedRecordQuery>, QueryRejection>,
+) -> Result<(String, PersistedRecordQuery), ApiError> {
+    let query = match query {
+        Ok(Query(query))
+            if valid_page_query(query.limit, raw.as_deref())
+                && valid_snapshot_version(query.version.as_deref()) =>
+        {
+            query
+        }
+        _ => {
+            return Err(ApiError::InvalidRequest("Invalid record query"));
+        }
+    };
+    let Path(id) = match path {
+        Ok(path) => path,
+        Err(_) => {
+            return Err(ApiError::InvalidRequest("Invalid dataset identifier"));
+        }
+    };
+    Ok((id, query))
+}
+
 async fn read_page(
     state: Arc<LocalState>,
     id: &str,
     version: Option<&str>,
 ) -> Result<Page, ApiError> {
-    let catalogue = PgCatalogueReader::new(state.pool.clone());
+    let (artifact, metadata) = read_synthetic_receipt(&state.pool, id, version).await?;
+    let directory = state.store_path.clone();
+    let record = tokio::task::spawn_blocking(move || decode(directory, artifact))
+        .await
+        .map_err(|_| ApiError::Unavailable)??;
+    Ok(Page {
+        data: vec![record],
+        next_cursor: None,
+        metadata,
+    })
+}
+
+async fn read_synthetic_receipt(
+    pool: &PgPool,
+    id: &str,
+    version: Option<&str>,
+) -> Result<(Artifact, Provenance), ApiError> {
+    let catalogue = PgCatalogueReader::new(pool.clone());
     let dataset = get_dataset(&catalogue, id).await?;
     if !dataset.enabled {
         return Err(ApiError::DatasetDisabled);
     }
-    if id != "verified_storage_dataset" {
+    if id != SYNTHETIC_DATASET {
         return Err(ApiError::Unavailable);
     }
     let dataset_id =
         DatasetId::new(id).map_err(|_| ApiError::InvalidRequest("Invalid dataset identifier"))?;
-    let snapshot = PgSnapshotReader::new(state.pool.clone())
+    let snapshot = PgSnapshotReader::new(pool.clone())
         .current(dataset_id)
         .await
         .map_err(|_| ApiError::Unavailable)?
@@ -191,7 +217,7 @@ async fn read_page(
     if version.is_some_and(|requested| requested != snapshot.version_id) {
         return Err(ApiError::NotFound);
     }
-    let metadata = read_provenance(&state.pool, id, snapshot.version_id).await?;
+    let metadata = read_provenance(pool, id, snapshot.version_id).await?;
     let url = Url::parse(&metadata.source).map_err(|_| ApiError::Unavailable)?;
     if url.scheme() != "https"
         || url.host_str() != Some("example.invalid")
@@ -215,15 +241,7 @@ async fn read_page(
         sha256: receipt.sha256,
         size_bytes: receipt.size_bytes,
     };
-    let directory = state.store_path.clone();
-    let record = tokio::task::spawn_blocking(move || decode(directory, artifact))
-        .await
-        .map_err(|_| ApiError::Unavailable)??;
-    Ok(Page {
-        data: vec![record],
-        next_cursor: None,
-        metadata,
-    })
+    Ok((artifact, metadata))
 }
 
 async fn read_provenance(
@@ -271,8 +289,12 @@ fn decode(path: PathBuf, artifact: Artifact) -> Result<Record, ApiError> {
     let file = store
         .open_verified(artifact)
         .map_err(|_| ApiError::Unavailable)?;
+    decode_record(file)
+}
+
+fn decode_record(bytes: impl ChunkReader + 'static) -> Result<Record, ApiError> {
     let builder =
-        ParquetRecordBatchReaderBuilder::try_new(file).map_err(|_| ApiError::Unavailable)?;
+        ParquetRecordBatchReaderBuilder::try_new(bytes).map_err(|_| ApiError::Unavailable)?;
     let schema = builder.schema();
     let metadata = builder.metadata();
     if metadata.num_row_groups() > 16 {
