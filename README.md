@@ -147,6 +147,23 @@ curl 'http://127.0.0.1:3002/v1/datasets/verified_storage_dataset/records'
 The socket and artifact directory must be accessible to the process. The
 disposable PostgreSQL test harness creates and publishes its own fixture.
 
+### Validate an official dataset file locally
+
+Download the national Parquet file from the [Ministry of Health catalogue](https://data.moh.gov.my/data-catalogue/blood_donations)
+and pass the local file to the offline validator:
+
+```sh
+cargo run --locked -p rakyatdata-sources --bin validate-blood-donations -- path/to/blood_donations.parquet
+```
+
+The command reports the row count, date range, and blood groups after checking
+the complete file. It accepts up to 8 MiB of input, a 1 MiB Parquet footer,
+32 MiB of declared uncompressed data, 256 row groups, and 200,000 rows. Use it
+with trusted local inputs. The published data covers the collection sites in
+the ministry's reporting system. See the
+[government data registry](docs/government-data-registry.md) for attribution
+and source coverage.
+
 ## DEV checks
 
 Both Rust toolchain jobs verify rejected startup options and exercise the

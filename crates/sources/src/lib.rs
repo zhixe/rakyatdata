@@ -1,6 +1,7 @@
 //! Physical source decoding adapters.
 //!
-//! Synthetic-only DEV; no network fetching or publication.
+//! DEV decoders with no network fetching or publication.
 
+pub mod blood_donations;
 pub mod catalogue;
 pub mod transport;
