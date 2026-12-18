@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 2026-12-18: Validate a local national blood donations Parquet file before
+  ingestion. Advance the workspace version to `0.1.0-dev.21` (issue #112).
+
 - 2026-12-18: List the readable in-memory synthetic snapshot in the versions
   API, with the same manifest as its pinned endpoint. Advance the workspace
   version to `0.1.0-dev.20` (issue #109).

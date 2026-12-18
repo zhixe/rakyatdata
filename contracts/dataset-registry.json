@@ -57,8 +57,8 @@
       "cadence": "daily",
       "priority": "P0",
       "enabled": false,
-      "evidence_date": "2026-11-29",
-      "verification": "documentation_only"
+      "evidence_date": "2026-12-18",
+      "verification": "live_verified"
     },
     {
       "id": "blood_donations_state",

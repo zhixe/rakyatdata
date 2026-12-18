@@ -1,6 +1,9 @@
 # Government data registry
 
-Evidence review: 2026-11-29. Status: documentation and owner-supplied physical evidence reviewed; see [October source profile](source-profile-2026-10.md). Owner-run full bulk-file scans and default weather responses available; independent rerun, logical weather completeness, license/privacy and activation approval pending. All connectors disabled.
+The [October source profile](source-profile-2026-10.md) records the original
+physical evidence. The national blood donations section below records the
+2026-12-18 verification. Weather completeness and source activation remain
+pending. All connectors are disabled.
 
 ## Documented sources and bounded physical evidence
 
@@ -9,6 +12,7 @@ Evidence review: 2026-11-29. Status: documentation and owner-supplied physical e
 | pricecatcher | https://data.gov.my/data-catalogue/pricecatcher | daily; monthly files | CC BY 4.0 |
 | lookup_item | https://data.gov.my/data-catalogue/lookup_item | infrequent | CC BY 4.0 |
 | lookup_premise | https://data.gov.my/data-catalogue/lookup_premise | infrequent | CC BY 4.0 |
+| blood_donations | https://data.moh.gov.my/data-catalogue/blood_donations | daily | CC BY 4.0 |
 | weather forecast | https://developer.data.gov.my/realtime-api/weather.en | daily | CC BY 4.0 |
 | weather warning | same weather documentation | event driven | CC BY 4.0 |
 | earthquake warning | same weather documentation | event driven | CC BY 4.0 |
@@ -43,7 +47,26 @@ https://developer.data.gov.my/rate-limit.en documents 4 requests/minute for each
 
 https://data.gov.my/data-catalogue/datasets documents registry fields id, date_created, title_en, category_en/subcategory_en, title_bm/category_bm/subcategory_bm, source, frequency, geography, demography and dataset_begin/dataset_end. Owner profile confirms date_created date32 and other fields strings, including dataset_begin/dataset_end (four-character values); do not coerce without semantic validation. Registry observation frequency is not publication frequency: for example births is labelled daily yet the preview ends in 2023, and PriceCatcher last_year is 2025 although its dataset page shows November 2026. Do not trust registry coverage as current truth; check dataset-specific evidence.
 
-MOH blood donations P0 owner-run full scan: date32, blood_type string, donations int64; lowercase a/ab/b/o/all, 38185 rows, unique date/blood_type pairs in profiled snapshot; enablement pending. Expansion candidates: OpenDOSM CPI/GDP/labour/population, BNM, MOF, MOT GTFS, JPS, DOE, SPR and MyGeoportal. All disabled until source, schema, cadence, license, privacy and connectivity approved. This is not a complete national inventory.
+Expansion candidates include OpenDOSM CPI, GDP, labour and population, BNM, MOF, MOT GTFS, JPS, DOE, SPR and MyGeoportal. Source, schema, cadence, license, privacy and connectivity approvals are required before activation.
+
+## National blood donations
+
+The Ministry of Health Malaysia and National Blood Centre publish daily counts by
+blood group for the 22 main collection sites integrated with BBISv2. The publisher
+estimates these sites cover about 80% of donations. Retain that caveat alongside
+the source link and [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/)
+when presenting the published counts, and mark any transformations.
+
+The [official Parquet file](https://storage.data.gov.my/healthcare/blood_donations.parquet)
+retrieved on 2026-12-18 at 06:06:26 UTC returned HTTP 200 as `application/vnd.apache.parquet`.
+The 113,820-byte snapshot had SHA-256
+`27fea8d2352a0d52bce82893070b28ad36670e9b33c18c1a84b3e3f409a24e64`.
+A full PyArrow 22.0.0 scan verified 38,280 rows from 2006-01-01 through 2026-12-17,
+one Zstandard row group, and no nulls or duplicate date and blood group pairs.
+The schema is `date` (Date32), `blood_type` (text), and `donations` (signed 64-bit integer).
+Keep the published `all` rows alongside the four group series without deriving
+or summing totals across them. Live polling and publication require separate
+approval. Bulk download limits and conditional request behavior are unverified.
 
 ## Required smoke evidence before enablement
 
