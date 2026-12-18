@@ -302,6 +302,8 @@ enum ApiError {
     UnsupportedFormat,
     DatasetDisabled,
     NotFound,
+    #[cfg(unix)]
+    SnapshotConflict,
     Unavailable,
 }
 
@@ -340,6 +342,13 @@ fn problem(error: ApiError, request_id: &str) -> Response {
             "urn:rakyatdata:problem:not-found",
             "Dataset not found",
             "NOT_FOUND",
+        ),
+        #[cfg(unix)]
+        ApiError::SnapshotConflict => (
+            StatusCode::CONFLICT,
+            "urn:rakyatdata:problem:snapshot-conflict",
+            "Snapshot conflict",
+            "SNAPSHOT_CONFLICT",
         ),
         ApiError::Unavailable => (
             StatusCode::SERVICE_UNAVAILABLE,

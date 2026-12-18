@@ -1,4 +1,6 @@
-//! Local Unix profile for a published synthetic Parquet snapshot.
+//! Local Unix profile for published Parquet snapshots.
+
+mod blood_donations;
 
 use std::{
     io,
@@ -23,16 +25,16 @@ use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
 use rakyatdata_artifacts::{Artifact, LocalArtifactStore, StoreLimits};
 use rakyatdata_core::{catalogue::get_dataset, domain::DatasetId};
 use rakyatdata_metadata::{PgCatalogueReader, snapshot_reader::PgSnapshotReader};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::{
     PgPool, Row,
     postgres::{PgConnectOptions, PgPoolOptions, PgSslMode},
 };
-use tokio::net::TcpListener;
+use tokio::{net::TcpListener, sync::Semaphore};
 use url::Url;
 
 use crate::{
-    ApiError, RecordQuery, UNKNOWN_FRESHNESS, health, next_request_id, problem, respond,
+    ApiError, UNKNOWN_FRESHNESS, default_page_limit, health, next_request_id, problem, respond,
     valid_page_query, valid_snapshot_version,
 };
 
@@ -41,6 +43,16 @@ const MAX_ARTIFACT_BYTES: u64 = 1024 * 1024;
 struct LocalState {
     pool: PgPool,
     store_path: PathBuf,
+    blood_donations_reads: Arc<Semaphore>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PersistedRecordQuery {
+    version: Option<String>,
+    cursor: Option<String>,
+    #[serde(default = "default_page_limit")]
+    limit: u16,
 }
 
 #[derive(Serialize)]
@@ -98,7 +110,11 @@ pub(super) async fn serve(port: u16) -> io::Result<()> {
         .map_err(|_| io::Error::other("local database unavailable"))?;
     let listener = TcpListener::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, port)).await?;
     println!("Listening on http://{}", listener.local_addr()?);
-    let state = Arc::new(LocalState { pool, store_path });
+    let state = Arc::new(LocalState {
+        pool,
+        store_path,
+        blood_donations_reads: Arc::new(Semaphore::new(2)),
+    });
     let app = Router::new()
         .route("/health", get(health))
         .route("/v1/datasets/{id}/records", get(records))
@@ -110,7 +126,7 @@ async fn records(
     State(state): State<Arc<LocalState>>,
     path: Result<Path<String>, PathRejection>,
     RawQuery(raw): RawQuery,
-    query: Result<Query<RecordQuery>, QueryRejection>,
+    query: Result<Query<PersistedRecordQuery>, QueryRejection>,
 ) -> Response {
     let request_id = next_request_id();
     let query = match query {
@@ -136,6 +152,18 @@ async fn records(
             );
         }
     };
+    if id == blood_donations::DATASET {
+        return respond(
+            blood_donations::read_page(&state, &query).await,
+            &request_id,
+        );
+    }
+    if query.cursor.is_some() {
+        return problem(
+            ApiError::InvalidRequest("Invalid record query"),
+            &request_id,
+        );
+    }
     let result = read_page(state, &id, query.version.as_deref()).await;
     respond(result, &request_id)
 }
@@ -163,27 +191,8 @@ async fn read_page(
     if version.is_some_and(|requested| requested != snapshot.version_id) {
         return Err(ApiError::NotFound);
     }
-    let row = sqlx::query(
-        "SELECT d.source_url, v.source_attribution, v.source_license
-         FROM rakyatdata.dataset d JOIN rakyatdata.dataset_version v USING (dataset_id)
-         WHERE d.dataset_id=$1 AND d.enabled AND v.version_id=$2",
-    )
-    .bind(id)
-    .bind(&snapshot.version_id)
-    .fetch_optional(&state.pool)
-    .await
-    .map_err(|_| ApiError::Unavailable)?
-    .ok_or(ApiError::Unavailable)?;
-    let source: String = row
-        .try_get("source_url")
-        .map_err(|_| ApiError::Unavailable)?;
-    let publisher: String = row
-        .try_get("source_attribution")
-        .map_err(|_| ApiError::Unavailable)?;
-    let license: String = row
-        .try_get("source_license")
-        .map_err(|_| ApiError::Unavailable)?;
-    let url = Url::parse(&source).map_err(|_| ApiError::Unavailable)?;
+    let metadata = read_provenance(&state.pool, id, snapshot.version_id).await?;
+    let url = Url::parse(&metadata.source).map_err(|_| ApiError::Unavailable)?;
     if url.scheme() != "https"
         || url.host_str() != Some("example.invalid")
         || !url.username().is_empty()
@@ -191,8 +200,8 @@ async fn read_page(
         || url.port().is_some()
         || url.query().is_some()
         || url.fragment().is_some()
-        || publisher.trim().is_empty()
-        || license.trim().is_empty()
+        || metadata.publisher.trim().is_empty()
+        || metadata.license.trim().is_empty()
         || snapshot.artifacts.len() != 1
         || snapshot.artifacts[0].row_count != 1
     {
@@ -213,14 +222,42 @@ async fn read_page(
     Ok(Page {
         data: vec![record],
         next_cursor: None,
-        metadata: Provenance {
-            dataset_id: id.to_owned(),
-            version_id: snapshot.version_id,
-            source,
-            publisher,
-            license,
-            freshness: UNKNOWN_FRESHNESS,
-        },
+        metadata,
+    })
+}
+
+async fn read_provenance(
+    pool: &PgPool,
+    id: &str,
+    version_id: String,
+) -> Result<Provenance, ApiError> {
+    let row = sqlx::query(
+        "SELECT d.source_url, v.source_attribution, v.source_license
+         FROM rakyatdata.dataset d JOIN rakyatdata.dataset_version v USING (dataset_id)
+         WHERE d.dataset_id=$1 AND d.enabled AND v.version_id=$2",
+    )
+    .bind(id)
+    .bind(&version_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|_| ApiError::Unavailable)?
+    .ok_or(ApiError::Unavailable)?;
+    let source: String = row
+        .try_get("source_url")
+        .map_err(|_| ApiError::Unavailable)?;
+    let publisher: String = row
+        .try_get("source_attribution")
+        .map_err(|_| ApiError::Unavailable)?;
+    let license: String = row
+        .try_get("source_license")
+        .map_err(|_| ApiError::Unavailable)?;
+    Ok(Provenance {
+        dataset_id: id.to_owned(),
+        version_id,
+        source,
+        publisher,
+        license,
+        freshness: UNKNOWN_FRESHNESS,
     })
 }
 

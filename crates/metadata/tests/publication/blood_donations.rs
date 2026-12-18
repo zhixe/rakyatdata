@@ -1,7 +1,7 @@
 use std::{
     fs::{self, DirBuilder, File},
     io::Read,
-    os::unix::fs::DirBuilderExt,
+    os::unix::fs::{DirBuilderExt, PermissionsExt},
     path::Path,
     sync::Arc,
 };
@@ -21,20 +21,22 @@ use rakyatdata_core::{
 };
 use rakyatdata_metadata::{PgPublisher, PgSnapshotReader};
 use rakyatdata_sources::{
-    blood_donations::{DecodeLimits, decode_blood_donations},
+    blood_donations::{BloodDonation, DecodeLimits, decode_blood_donations},
     blood_donations_snapshot::{PreparedSnapshot, SnapshotReceipt, prepare_blood_donations},
 };
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 
-use super::{connect_pool, writer_pool};
+use super::{connect_pool, verified_storage::Api, writer_pool};
 
 const DATASET: &str = "blood_donations";
 const SOURCE: &str = "moh_pdn_blood_donations";
 const PARTITION: &str = "national";
 const ATTRIBUTION: &str = "Ministry of Health Malaysia and National Blood Centre";
 const LICENSE: &str = "CC-BY-4.0";
+const PUBLIC_SOURCE: &str = "https://data.gov.my/data-catalogue/blood_donations";
+const RECORDS_PATH: &str = "/v1/datasets/blood_donations/records";
 const TEST_MANIFEST_URL: &str = "https://example.invalid/blood-donations/manifest";
 const DECODE_LIMITS: DecodeLimits = DecodeLimits {
     max_file_bytes: 8 * 1024 * 1024,
@@ -326,6 +328,121 @@ async fn check_committed_version(owner: &PgPool, first: &StoredCandidate<'_>) {
     );
 }
 
+fn record_json(row: &BloodDonation) -> serde_json::Value {
+    json!({
+        "date": row.date.to_string(),
+        "blood_type": row.blood_type.as_str(),
+        "donations": row.donations,
+    })
+}
+
+fn check_http_pages(api: &Api, version: &str, expected: &[BloodDonation]) {
+    let first = api.get(&format!("{RECORDS_PATH}?limit=1"), 200);
+    let metadata = json!({
+        "dataset_id": DATASET,
+        "version_id": version,
+        "source": PUBLIC_SOURCE,
+        "publisher": ATTRIBUTION,
+        "license": LICENSE,
+        "freshness": {"status": "unknown", "retrieved_at": null, "source_published_at": null},
+    });
+    assert_eq!(first["metadata"], metadata);
+    assert_eq!(first["data"], json!([record_json(&expected[0])]));
+    assert_eq!(
+        api.get(&format!("{RECORDS_PATH}?limit=1&version={version}"), 200),
+        first
+    );
+    assert_eq!(
+        api.get("/v1/datasets/blood%5Fdonations/records?limit=1", 200),
+        first
+    );
+
+    let limit = expected.len().div_ceil(2).min(1000);
+    let mut path = format!("{RECORDS_PATH}?limit={limit}");
+    let mut chunks = expected.chunks(limit).peekable();
+    while let Some(chunk) = chunks.next() {
+        let page = api.get(&path, 200);
+        assert_eq!(page["metadata"], metadata);
+        let rows: Vec<_> = chunk.iter().map(record_json).collect();
+        assert_eq!(page["data"], json!(rows));
+        if chunks.peek().is_some() {
+            let cursor = page["next_cursor"].as_str().expect("next page cursor");
+            path = format!("{RECORDS_PATH}?limit={limit}&cursor={cursor}");
+        } else {
+            assert_eq!(page["next_cursor"], serde_json::Value::Null);
+        }
+    }
+}
+
+fn check_http_query_errors(api: &Api, version: &str) {
+    let other_version = "0".repeat(64);
+    assert_ne!(other_version, version);
+    for (query, status, code) in [
+        ("limit=0".to_owned(), 400, "INVALID_REQUEST"),
+        ("limit=1001".to_owned(), 400, "INVALID_REQUEST"),
+        ("cursor=invalid".to_owned(), 400, "INVALID_REQUEST"),
+        ("limit=1&limit=2".to_owned(), 400, "INVALID_REQUEST"),
+        (format!("cursor={version}.200000"), 400, "INVALID_REQUEST"),
+        (format!("version={other_version}"), 404, "NOT_FOUND"),
+        (
+            format!("cursor={other_version}.1"),
+            409,
+            "SNAPSHOT_CONFLICT",
+        ),
+        (
+            format!("version={other_version}&cursor={version}.1"),
+            409,
+            "SNAPSHOT_CONFLICT",
+        ),
+    ] {
+        let problem = api.get(&format!("{RECORDS_PATH}?{query}"), status);
+        assert_eq!(problem["code"], code);
+        assert!(!problem.to_string().contains(&other_version));
+    }
+}
+
+async fn check_http_denials(
+    api: &Api,
+    owner: &PgPool,
+    socket: &str,
+    artifact_path: &Path,
+    normalized: &[u8],
+) {
+    sqlx::query("UPDATE rakyatdata.dataset SET enabled = $1 WHERE dataset_id = $2")
+        .bind(false)
+        .bind(DATASET)
+        .execute(owner)
+        .await
+        .unwrap();
+    assert_eq!(api.get(RECORDS_PATH, 403)["code"], "DATASET_DISABLED");
+    sqlx::query("UPDATE rakyatdata.dataset SET enabled = $1 WHERE dataset_id = $2")
+        .bind(true)
+        .bind(DATASET)
+        .execute(owner)
+        .await
+        .unwrap();
+
+    let backup_path = artifact_path.with_extension("missing-probe");
+    fs::rename(artifact_path, &backup_path).unwrap();
+    let missing = api.get(RECORDS_PATH, 503);
+    assert_eq!(missing["code"], "UNAVAILABLE");
+    assert!(!missing.to_string().contains(socket));
+    fs::rename(backup_path, artifact_path).unwrap();
+
+    let mut corrupt = normalized.to_vec();
+    corrupt[0] ^= 1;
+    fs::set_permissions(artifact_path, fs::Permissions::from_mode(0o600)).unwrap();
+    fs::write(artifact_path, corrupt).unwrap();
+    fs::set_permissions(artifact_path, fs::Permissions::from_mode(0o400)).unwrap();
+    let unavailable = api.get(RECORDS_PATH, 503);
+    assert_eq!(unavailable["code"], "UNAVAILABLE");
+    assert!(!unavailable.to_string().contains(socket));
+    fs::set_permissions(artifact_path, fs::Permissions::from_mode(0o600)).unwrap();
+    fs::write(artifact_path, normalized).unwrap();
+    fs::set_permissions(artifact_path, fs::Permissions::from_mode(0o400)).unwrap();
+    api.get(RECORDS_PATH, 200);
+}
+
 #[tokio::test]
 #[ignore = "requires isolated PostgreSQL 18 fixtures; run via database CI script"]
 async fn prepared_snapshot_publishes_once_and_reopens_verified_rows() {
@@ -339,6 +456,8 @@ async fn prepared_snapshot_publishes_once_and_reopens_verified_rows() {
     let store_path = Path::new(&socket).join(DATASET);
     DirBuilder::new().mode(0o700).create(&store_path).unwrap();
     let store = LocalArtifactStore::new(&store_path, STORE_LIMITS).unwrap();
+    let api = Api::start(&socket, &store_path);
+    assert_eq!(api.get(RECORDS_PATH, 503)["code"], "UNAVAILABLE");
     let source = std::env::var_os("RAKYATDATA_TEST_BLOOD_DONATIONS_PARQUET");
     let raw = source.as_deref().map_or_else(
         || fixture_parquet(&SYNTHETIC_ROWS),
@@ -488,8 +607,18 @@ async fn prepared_snapshot_publishes_once_and_reopens_verified_rows() {
             TEST_MANIFEST_URL.to_owned()
         )]
     );
+    check_http_pages(&api, &receipt.version_id, &expected);
+    check_http_query_errors(&api, &receipt.version_id);
+    check_http_denials(
+        &api,
+        &owner,
+        &socket,
+        &store_path.join(&first.normalized.storage_key),
+        &prepared.normalized_parquet,
+    )
+    .await;
     println!(
-        "blood donations publication: rows={} version={} raw_sha256={} normalized_sha256={}",
+        "blood donations publication and HTTP readback: rows={} version={} raw_sha256={} normalized_sha256={}",
         receipt.row_count, receipt.version_id, receipt.raw_sha256, receipt.normalized_sha256
     );
     restricted.close().await;

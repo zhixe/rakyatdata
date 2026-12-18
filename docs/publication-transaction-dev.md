@@ -62,6 +62,11 @@ the restricted writer, and reads the normalized receipt through the restricted
 snapshot reader. It checks that replay returns the committed result and that a
 new observation of equivalent rows leaves one version and one change event.
 
+The same test starts the compiled Unix persisted API over loopback. It reads
+every row through the bounded records endpoint and checks pinned requests,
+invalid queries, cursor conflicts, disabled access, and missing or corrupt
+artifacts in the disposable DEV database.
+
 To exercise the same disposable PostgreSQL 18 lane with an approved local copy
 of the official Parquet file, supply its absolute path on Unix:
 
