@@ -371,7 +371,10 @@ fn router<R: CatalogueReader + Send + 'static>(reader: R) -> Router {
         .route("/v1/datasets", get(list_datasets::<R>))
         .route("/v1/datasets/{id}", get(dataset::<R>))
         .route("/v1/datasets/{id}/freshness", get(freshness::<R>))
-        .route("/v1/datasets/{id}/versions", get(versions::<R>))
+        .route(
+            "/v1/datasets/{id}/versions",
+            get(synthetic_metadata::versions::<R>),
+        )
         .route(
             "/v1/datasets/{id}/schema",
             get(synthetic_metadata::schema::<R>),
@@ -517,22 +520,6 @@ async fn freshness<R: CatalogueReader + Send>(
             Ok(UNKNOWN_FRESHNESS)
         });
     respond_detail(result, &request_id)
-}
-
-async fn versions<R: CatalogueReader + Send>(
-    State(reader): State<Arc<R>>,
-    path: Result<Path<String>, PathRejection>,
-    RawQuery(raw): RawQuery,
-    query: Result<Query<PageQuery>, QueryRejection>,
-) -> Response {
-    let request_id = next_request_id();
-    let error = match query {
-        Ok(Query(query)) if valid_page_query(query.limit, raw.as_deref()) => {
-            snapshot_error(reader.as_ref(), path).await
-        }
-        _ => ApiError::InvalidRequest("Invalid version query"),
-    };
-    problem(error, &request_id)
 }
 
 async fn quality<R: CatalogueReader + Send>(

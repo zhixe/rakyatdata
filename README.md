@@ -90,6 +90,16 @@ curl 'http://127.0.0.1:3001/v1/datasets/synthetic_catalogue/records?version=synt
 The snapshot contains one generated record under CC0-1.0. Omit `version` to
 read the current snapshot. The opt-in requires no external services.
 
+List the available version before pinning a record request:
+
+```sh
+curl -i 'http://127.0.0.1:3001/v1/datasets/synthetic_catalogue/versions?limit=1'
+```
+
+The single page contains the same manifest as the pinned manifest endpoint and
+has a null `next_cursor`. The response uses `no-store` and a strong ETag.
+Sending that ETag in `If-None-Match` returns a bodyless `304`.
+
 Discover the CSV revision and download the same pinned snapshot:
 
 ```sh

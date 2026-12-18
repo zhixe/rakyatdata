@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 2026-12-18: List the readable in-memory synthetic snapshot in the versions
+  API, with the same manifest as its pinned endpoint. Advance the workspace
+  version to `0.1.0-dev.20` (issue #109).
+
 - 2026-12-18: Show the supported local API profiles in startup usage, test
   rejected startup options, and clarify where each profile is verified.
   Advance the workspace version to `0.1.0-dev.19` (issue #108).

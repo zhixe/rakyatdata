@@ -117,6 +117,7 @@ def probe(port):
 
     request_ids = [health_id, detail_id]
     for route, headers in (
+        ("versions", {"If-None-Match": "*"}),
         ("records", {"If-None-Match": "*"}),
         ("schema", {"If-None-Match": "*"}),
         (f"manifest?version={SYNTHETIC_VERSION}", {"If-None-Match": "*"}),
@@ -229,6 +230,7 @@ def probe_snapshot_metadata(port, provenance):
         "manifest disagreed with the schema or records provenance",
     )
     require(manifest_etag != schema_etag, "manifest and schema reused validators")
+    probe_versions(port, manifest["data"], manifest_etag)
 
     for path, status, code in (
         (f"{DATASET_PATH}/manifest", 400, "INVALID_REQUEST"),
@@ -242,6 +244,27 @@ def probe_snapshot_metadata(port, provenance):
         require("private_manifest_probe" not in json.dumps(problem), "problem echoed snapshot selector")
         require("ETag" not in headers and "Link" not in headers, "problem exposed representation headers")
     return manifest_path
+
+
+def probe_versions(port, manifest, manifest_etag):
+    versions_path = f"{DATASET_PATH}/versions"
+    page, page_etag = get_revalidated_json(port, versions_path)
+    limited_page, _ = get_revalidated_json(port, f"{versions_path}?limit=1")
+    require(page == {"data": [manifest], "next_cursor": None}, "versions disagreed with the manifest")
+    require(limited_page == page, "valid limit changed the single-version page")
+    require(page_etag != manifest_etag, "versions and manifest reused validators")
+
+    for path, status, code in (
+        (f"{versions_path}?limit=0", 400, "INVALID_REQUEST"),
+        (f"{versions_path}?cursor=probe", 400, "INVALID_REQUEST"),
+        ("/v1/datasets/Invalid-ID/versions", 400, "INVALID_REQUEST"),
+        ("/v1/datasets/missing/versions", 404, "NOT_FOUND"),
+    ):
+        request_id, problem, headers = get_json(
+            port, path, status, "application/problem+json", {"If-None-Match": "*"}
+        )
+        require(problem["request_id"] == request_id and problem["code"] == code, f"{path}: wrong error")
+        require("ETag" not in headers, f"{path}: problem exposed a validator")
 
 
 def get_revalidated_json(port, path):
@@ -370,7 +393,7 @@ def main():
     except (SmokeFailure, OSError, subprocess.SubprocessError) as error:
         print(f"API HTTP smoke test failed: {error}", file=sys.stderr)
         return 1
-    print("API HTTP smoke test passed: startup usage, default denials, synthetic records, provenance and CSV export")
+    print("API HTTP smoke test passed: startup usage, default denials, synthetic versions, records, provenance and CSV export")
     return 0
 
 
