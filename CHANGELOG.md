@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 2026-12-18: Exercise prepared blood donations snapshot publication, replay,
+  and verified readback in disposable PostgreSQL. Advance the workspace
+  version to `0.1.0-dev.23` (issue #116).
+
 - 2026-12-18: Prepare deterministic national blood donations Parquet and its
   version receipt offline. Advance the workspace version to `0.1.0-dev.22`
   (issue #114).

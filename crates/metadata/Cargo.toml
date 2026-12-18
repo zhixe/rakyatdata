@@ -20,8 +20,10 @@ rustls = { version = "=0.23.46", default-features = false, features = ["ring", "
 serde_json = "=1.0.154"
 arrow-array = "=60.2.0"
 arrow-schema = "=60.2.0"
+bytes = "=1.12.2"
 parquet = { version = "=60.2.0", default-features = false, features = ["arrow"] }
 rakyatdata-artifacts = { path = "../artifacts" }
+rakyatdata-sources = { path = "../sources" }
 sha2 = { version = "=0.11.2", default-features = false }
 
 [lints]

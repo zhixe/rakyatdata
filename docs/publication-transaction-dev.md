@@ -52,3 +52,24 @@ equivalent: attempt and fence advance together, so the attempt comparison and th
 This is a targeted manual mutation set, not exhaustive mutation testing. Owner review is not yet done.
 `.sqlx` preparation now uses a disposable
 `sqlx_describe` login holding both capability roles, because PostgreSQL checks table privileges while describing statements.
+
+## Blood donations publication fixture
+
+`bash scripts/test-catalogue-db.sh sqlx-check` builds a synthetic national
+blood donations Parquet fixture and runs it through snapshot preparation and
+publication. The test stores verified raw and normalized bytes, publishes with
+the restricted writer, and reads the normalized receipt through the restricted
+snapshot reader. It checks that replay returns the committed result and that a
+new observation of equivalent rows leaves one version and one change event.
+
+To exercise the same disposable PostgreSQL 18 lane with an approved local copy
+of the official Parquet file, supply its absolute path on Unix:
+
+```sh
+RAKYATDATA_TEST_BLOOD_DONATIONS_PARQUET=/absolute/path/to/blood_donations.parquet \
+  bash scripts/test-catalogue-db.sh sqlx-check
+```
+
+The harness confines the data and artifacts to its scratch cluster and store.
+CI uses the generated fixture. Source activation remains gated in the catalogue
+registry and application migrations.

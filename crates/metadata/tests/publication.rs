@@ -4,6 +4,11 @@
 #[path = "publication/verified_storage.rs"]
 mod verified_storage;
 
+// Run after the fixture that asserts the first global event sequence.
+#[cfg(unix)]
+#[path = "publication/blood_donations.rs"]
+mod zz_blood_donations;
+
 use std::{path::Path, time::Duration};
 
 use rakyatdata_core::{
