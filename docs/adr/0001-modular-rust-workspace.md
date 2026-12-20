@@ -1,0 +1,3 @@
+# ADR 0001: Modular Rust workspace
+
+Status: proposed. Context: shared ingestion, query and transport logic without premature distributed services. Decision: Rust domain library and adapters with API and worker executables, PostgreSQL metadata, Arrow/Parquet and DataFusion. Alternatives: distributed microservices, existing orchestration platform, single unstructured crate. Tradeoff: simpler deployment but shared release cadence; enforce dependency direction and measure resource isolation. Revisit when measured bottlenecks or independent scaling justify it. Acceptance: dependency graph review, cross-platform build and integration tests. No implementation approved.

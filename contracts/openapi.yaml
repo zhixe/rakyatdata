@@ -1,0 +1,2709 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "RakyatData",
+    "version": "0.1.0-draft",
+    "description": "Planning contract only. No live service."
+  },
+  "paths": {
+    "/v1/agencies": {
+      "get": {
+        "operationId": "listAgencies",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/query_limit"
+          },
+          {
+            "$ref": "#/components/parameters/query_cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_listAgencies"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_INVALID_REQUEST"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_INVALID_API_KEY"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NOT_FOUND"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_SNAPSHOT_CONFLICT"
+          },
+          "429": {
+            "$ref": "#/components/responses/429_RATE_LIMITED"
+          },
+          "503": {
+            "$ref": "#/components/responses/503_UNAVAILABLE"
+          }
+        }
+      }
+    },
+    "/v1/datasets": {
+      "get": {
+        "operationId": "listDatasets",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/query_limit"
+          },
+          {
+            "$ref": "#/components/parameters/query_cursor"
+          },
+          {
+            "$ref": "#/components/parameters/query_agency_id"
+          },
+          {
+            "$ref": "#/components/parameters/query_enabled"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_listDatasets"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_INVALID_REQUEST"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_INVALID_API_KEY"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NOT_FOUND"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_SNAPSHOT_CONFLICT"
+          },
+          "429": {
+            "$ref": "#/components/responses/429_RATE_LIMITED"
+          },
+          "503": {
+            "$ref": "#/components/responses/503_UNAVAILABLE"
+          }
+        }
+      }
+    },
+    "/v1/datasets/{id}": {
+      "get": {
+        "operationId": "getDataset",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/path_id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_getDataset"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_INVALID_REQUEST"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_INVALID_API_KEY"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NOT_FOUND"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_SNAPSHOT_CONFLICT"
+          },
+          "429": {
+            "$ref": "#/components/responses/429_RATE_LIMITED"
+          },
+          "503": {
+            "$ref": "#/components/responses/503_UNAVAILABLE"
+          }
+        }
+      }
+    },
+    "/v1/datasets/{id}/records": {
+      "get": {
+        "operationId": "listRecords",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/path_id"
+          },
+          {
+            "$ref": "#/components/parameters/query_version"
+          },
+          {
+            "$ref": "#/components/parameters/query_limit"
+          },
+          {
+            "$ref": "#/components/parameters/query_cursor"
+          },
+          {
+            "$ref": "#/components/parameters/query_filters"
+          },
+          {
+            "$ref": "#/components/parameters/query_sort"
+          },
+          {
+            "$ref": "#/components/parameters/header_If_None_Match"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_listRecords"
+          },
+          "304": {
+            "$ref": "#/components/responses/304_listRecords"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_INVALID_REQUEST"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_INVALID_API_KEY"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_DATASET_DISABLED"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NOT_FOUND"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_SNAPSHOT_CONFLICT"
+          },
+          "429": {
+            "$ref": "#/components/responses/429_RATE_LIMITED"
+          },
+          "503": {
+            "$ref": "#/components/responses/503_UNAVAILABLE"
+          }
+        }
+      }
+    },
+    "/v1/datasets/{id}/schema": {
+      "get": {
+        "operationId": "getSchema",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/path_id"
+          },
+          {
+            "$ref": "#/components/parameters/query_version"
+          },
+          {
+            "$ref": "#/components/parameters/header_If_None_Match"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_getSchema"
+          },
+          "304": {
+            "$ref": "#/components/responses/304_getSchema"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_INVALID_REQUEST"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_INVALID_API_KEY"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_DATASET_DISABLED"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NOT_FOUND"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_SNAPSHOT_CONFLICT"
+          },
+          "429": {
+            "$ref": "#/components/responses/429_RATE_LIMITED"
+          },
+          "503": {
+            "$ref": "#/components/responses/503_UNAVAILABLE"
+          }
+        },
+        "description": "Shared caching applies only to approved public immutable snapshots with an explicit version and no API key. Any request with X-API-Key bypasses shared caches and validates at origin; public immutable responses omit caller-specific quota and request-ID headers. Latest and ineligible versions use private, no-cache."
+      }
+    },
+    "/v1/datasets/{id}/versions": {
+      "get": {
+        "operationId": "listVersions",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/path_id"
+          },
+          {
+            "$ref": "#/components/parameters/query_limit"
+          },
+          {
+            "$ref": "#/components/parameters/query_cursor"
+          },
+          {
+            "$ref": "#/components/parameters/header_If_None_Match"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_listVersions"
+          },
+          "304": {
+            "$ref": "#/components/responses/304_listRecords"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_INVALID_REQUEST"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_INVALID_API_KEY"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_DATASET_DISABLED"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NOT_FOUND"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_SNAPSHOT_CONFLICT"
+          },
+          "429": {
+            "$ref": "#/components/responses/429_RATE_LIMITED"
+          },
+          "503": {
+            "$ref": "#/components/responses/503_UNAVAILABLE"
+          }
+        }
+      }
+    },
+    "/v1/datasets/{id}/freshness": {
+      "get": {
+        "operationId": "getFreshness",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/path_id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_getFreshness"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_INVALID_REQUEST"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_INVALID_API_KEY"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NOT_FOUND"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_SNAPSHOT_CONFLICT"
+          },
+          "429": {
+            "$ref": "#/components/responses/429_RATE_LIMITED"
+          },
+          "503": {
+            "$ref": "#/components/responses/503_UNAVAILABLE"
+          }
+        }
+      }
+    },
+    "/v1/datasets/{id}/quality": {
+      "get": {
+        "operationId": "getQuality",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/path_id"
+          },
+          {
+            "$ref": "#/components/parameters/query_version"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_getQuality"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_INVALID_REQUEST"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_INVALID_API_KEY"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_DATASET_DISABLED"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NOT_FOUND"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_SNAPSHOT_CONFLICT"
+          },
+          "429": {
+            "$ref": "#/components/responses/429_RATE_LIMITED"
+          },
+          "503": {
+            "$ref": "#/components/responses/503_UNAVAILABLE"
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_getHealth"
+          },
+          "429": {
+            "$ref": "#/components/responses/429_RATE_LIMITED"
+          },
+          "503": {
+            "$ref": "#/components/responses/503_UNAVAILABLE"
+          }
+        },
+        "security": []
+      }
+    },
+    "/v1/datasets/{id}/download": {
+      "get": {
+        "operationId": "downloadDataset",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/path_id"
+          },
+          {
+            "$ref": "#/components/parameters/query_version_2"
+          },
+          {
+            "$ref": "#/components/parameters/query_format"
+          },
+          {
+            "$ref": "#/components/parameters/header_Range_alias"
+          },
+          {
+            "$ref": "#/components/parameters/header_If_Range_alias"
+          }
+        ],
+        "responses": {
+          "307": {
+            "$ref": "#/components/responses/307_resolveExport"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_INVALID_REQUEST_or_UNSUPPORTED_FORMAT"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_INVALID_API_KEY"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_DATASET_DISABLED"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NOT_FOUND"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_SNAPSHOT_CONFLICT"
+          },
+          "429": {
+            "$ref": "#/components/responses/429_RATE_LIMITED"
+          },
+          "503": {
+            "$ref": "#/components/responses/503_UNAVAILABLE"
+          }
+        },
+        "description": "Resolve current export for selected dataset version and format; 307 temporary same-origin redirect. Anonymous explicit-version alias may cache privately for 30 seconds; latest uses private, no-cache; keyed requests no-store. Range and If-Range are ignored for redirect resolution and do not cause 400; clients may follow the redirect with range headers. For safe resume, reuse the original revision URL or send the original strong ETag in If-Range on the target; a bare Range against a mutable alias does not guarantee byte identity. Never append a full 200 response to partial bytes. No legacy direct download path."
+      }
+    },
+    "/graphql": {
+      "post": {
+        "operationId": "executeGraphQL",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GraphQLRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_executeGraphQL"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_INVALID_REQUEST"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_INVALID_API_KEY"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NOT_FOUND"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_SNAPSHOT_CONFLICT"
+          },
+          "429": {
+            "$ref": "#/components/responses/429_RATE_LIMITED"
+          },
+          "503": {
+            "$ref": "#/components/responses/503_UNAVAILABLE"
+          }
+        }
+      }
+    },
+    "/v1/datasets/{id}/manifest": {
+      "get": {
+        "operationId": "getManifest",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/path_id"
+          },
+          {
+            "$ref": "#/components/parameters/query_version_3"
+          },
+          {
+            "$ref": "#/components/parameters/header_If_None_Match"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_getManifest"
+          },
+          "304": {
+            "$ref": "#/components/responses/304_getSchema"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_INVALID_REQUEST"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_INVALID_API_KEY"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_DATASET_DISABLED"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NOT_FOUND"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_SNAPSHOT_CONFLICT"
+          },
+          "429": {
+            "$ref": "#/components/responses/429_RATE_LIMITED"
+          },
+          "503": {
+            "$ref": "#/components/responses/503_UNAVAILABLE"
+          }
+        },
+        "description": "Shared caching applies only to approved public immutable snapshots with an explicit version and no API key. Any request with X-API-Key bypasses shared caches and validates at origin; public immutable responses omit caller-specific quota and request-ID headers. Latest and ineligible versions use private, no-cache."
+      }
+    },
+    "/v1/prices": {
+      "get": {
+        "operationId": "listPrices",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/query_version"
+          },
+          {
+            "$ref": "#/components/parameters/query_limit"
+          },
+          {
+            "$ref": "#/components/parameters/query_cursor"
+          },
+          {
+            "$ref": "#/components/parameters/query_sort"
+          },
+          {
+            "$ref": "#/components/parameters/query_from"
+          },
+          {
+            "$ref": "#/components/parameters/query_to"
+          },
+          {
+            "$ref": "#/components/parameters/query_premise_code"
+          },
+          {
+            "$ref": "#/components/parameters/query_item_code"
+          },
+          {
+            "$ref": "#/components/parameters/header_If_None_Match"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_listPrices"
+          },
+          "304": {
+            "$ref": "#/components/responses/304_listRecords"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_INVALID_REQUEST"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_INVALID_API_KEY"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_DATASET_DISABLED"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NOT_FOUND"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_SNAPSHOT_CONFLICT"
+          },
+          "429": {
+            "$ref": "#/components/responses/429_RATE_LIMITED"
+          },
+          "503": {
+            "$ref": "#/components/responses/503_UNAVAILABLE"
+          }
+        }
+      }
+    },
+    "/v1/datasets/{id}/exports/{export_revision}": {
+      "get": {
+        "operationId": "getExportRevision",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/path_id"
+          },
+          {
+            "$ref": "#/components/parameters/path_export_revision"
+          },
+          {
+            "$ref": "#/components/parameters/header_Range"
+          },
+          {
+            "$ref": "#/components/parameters/header_If_None_Match"
+          },
+          {
+            "$ref": "#/components/parameters/header_If_Range"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_downloadDataset"
+          },
+          "206": {
+            "$ref": "#/components/responses/206_downloadDataset"
+          },
+          "304": {
+            "$ref": "#/components/responses/304_downloadDataset"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_INVALID_REQUEST"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_INVALID_API_KEY"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_DATASET_DISABLED"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NOT_FOUND"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_SNAPSHOT_CONFLICT"
+          },
+          "416": {
+            "$ref": "#/components/responses/416_RANGE_NOT_SATISFIABLE"
+          },
+          "429": {
+            "$ref": "#/components/responses/429_RATE_LIMITED"
+          },
+          "503": {
+            "$ref": "#/components/responses/503_UNAVAILABLE"
+          }
+        },
+        "description": "Serve pre-materialized bytes for an immutable export revision, bound to dataset, version and format. Only Parquet supports ranges; identity coding. Strong ETag and If-Range apply to these exact bytes. Anonymous retention-approved revisions may use public one-year caching; credentials bypass shared lookup and storage; Vary is advisory. No live serialization. Full and partial responses include a stable safe attachment filename. A failed If-Range condition returns full 200 of the selected revision, which must replace rather than append to partial data."
+      }
+    },
+    "/v1/datasets/{id}/exports": {
+      "get": {
+        "operationId": "listExports",
+        "description": "Mutable discovery listing for an explicit logical dataset version; at most one current revision per format. No internal storage keys.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/path_id"
+          },
+          {
+            "$ref": "#/components/parameters/query_version_3"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/200_listExports"
+          },
+          "400": {
+            "$ref": "#/components/responses/400_INVALID_REQUEST_or_UNSUPPORTED_FORMAT"
+          },
+          "401": {
+            "$ref": "#/components/responses/401_INVALID_API_KEY"
+          },
+          "403": {
+            "$ref": "#/components/responses/403_DATASET_DISABLED"
+          },
+          "404": {
+            "$ref": "#/components/responses/404_NOT_FOUND"
+          },
+          "409": {
+            "$ref": "#/components/responses/409_SNAPSHOT_CONFLICT"
+          },
+          "429": {
+            "$ref": "#/components/responses/429_RATE_LIMITED"
+          },
+          "503": {
+            "$ref": "#/components/responses/503_UNAVAILABLE"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Dataset": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "format": "uri"
+          },
+          "license": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "current_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agency_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "id",
+          "publisher",
+          "source",
+          "license",
+          "enabled",
+          "current_version",
+          "agency_ids"
+        ],
+        "additionalProperties": false
+      },
+      "Agency": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "Freshness": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "fresh",
+              "delayed",
+              "failed",
+              "quarantined",
+              "unknown"
+            ]
+          },
+          "retrieved_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "source_published_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "status",
+          "retrieved_at",
+          "source_published_at"
+        ],
+        "additionalProperties": false
+      },
+      "Provenance": {
+        "type": "object",
+        "properties": {
+          "dataset_id": {
+            "type": "string"
+          },
+          "version_id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "format": "uri"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          },
+          "freshness": {
+            "$ref": "#/components/schemas/Freshness"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "version_id",
+          "source",
+          "publisher",
+          "license",
+          "freshness"
+        ],
+        "additionalProperties": false
+      },
+      "Problem": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "urn:rakyatdata:problem:invalid-request",
+              "urn:rakyatdata:problem:not-found",
+              "urn:rakyatdata:problem:snapshot-conflict",
+              "urn:rakyatdata:problem:resync-required",
+              "urn:rakyatdata:problem:rate-limited",
+              "urn:rakyatdata:problem:unavailable",
+              "urn:rakyatdata:problem:range-not-satisfiable",
+              "urn:rakyatdata:problem:invalid-api-key",
+              "urn:rakyatdata:problem:dataset-disabled",
+              "urn:rakyatdata:problem:unsupported-format"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "INVALID_REQUEST",
+              "NOT_FOUND",
+              "SNAPSHOT_CONFLICT",
+              "RESYNC_REQUIRED",
+              "RATE_LIMITED",
+              "UNAVAILABLE",
+              "RANGE_NOT_SATISFIABLE",
+              "INVALID_API_KEY",
+              "DATASET_DISABLED",
+              "UNSUPPORTED_FORMAT"
+            ]
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "urn:rakyatdata:problem:invalid-request"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "status": {
+                  "const": 400
+                },
+                "code": {
+                  "const": "INVALID_REQUEST"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "urn:rakyatdata:problem:not-found"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "status": {
+                  "const": 404
+                },
+                "code": {
+                  "const": "NOT_FOUND"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "urn:rakyatdata:problem:snapshot-conflict"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "status": {
+                  "const": 409
+                },
+                "code": {
+                  "const": "SNAPSHOT_CONFLICT"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "urn:rakyatdata:problem:resync-required"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "status": {
+                  "const": 409
+                },
+                "code": {
+                  "const": "RESYNC_REQUIRED"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "urn:rakyatdata:problem:rate-limited"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "status": {
+                  "const": 429
+                },
+                "code": {
+                  "const": "RATE_LIMITED"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "urn:rakyatdata:problem:unavailable"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "status": {
+                  "const": 503
+                },
+                "code": {
+                  "const": "UNAVAILABLE"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "urn:rakyatdata:problem:range-not-satisfiable"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "status": {
+                  "const": 416
+                },
+                "code": {
+                  "const": "RANGE_NOT_SATISFIABLE"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "urn:rakyatdata:problem:invalid-api-key"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "status": {
+                  "const": 401
+                },
+                "code": {
+                  "const": "INVALID_API_KEY"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "urn:rakyatdata:problem:dataset-disabled"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "status": {
+                  "const": 403
+                },
+                "code": {
+                  "const": "DATASET_DISABLED"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "urn:rakyatdata:problem:unsupported-format"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "status": {
+                  "const": 400
+                },
+                "code": {
+                  "const": "UNSUPPORTED_FORMAT"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "Manifest": {
+        "$ref": "./public-manifest.schema.json"
+      },
+      "Quality": {
+        "$ref": "./data-quality.schema.json"
+      },
+      "Record": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "GraphQLRequest": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "operationName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "variables": {
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "GraphQLResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "message"
+              ],
+              "properties": {
+                "message": {
+                  "type": "string"
+                },
+                "extensions": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Filter": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "operator": {
+            "enum": [
+              "EQ",
+              "NE",
+              "LT",
+              "LTE",
+              "GT",
+              "GTE",
+              "IN"
+            ]
+          },
+          "value": {
+            "not": {
+              "type": "null"
+            }
+          }
+        },
+        "required": [
+          "field",
+          "operator",
+          "value"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "operator": {
+                  "const": "IN"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 100,
+                  "items": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "value": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "Field": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "logical_type": {
+            "type": "string"
+          },
+          "nullable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "logical_type",
+          "nullable"
+        ],
+        "additionalProperties": false
+      },
+      "DatasetSchema": {
+        "type": "object",
+        "properties": {
+          "dataset_id": {
+            "type": "string"
+          },
+          "version_id": {
+            "type": "string"
+          },
+          "schema_fingerprint": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Field"
+            }
+          }
+        },
+        "required": [
+          "dataset_id",
+          "version_id",
+          "schema_fingerprint",
+          "fields"
+        ],
+        "additionalProperties": false
+      },
+      "PriceRecord": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "premise_code": {
+            "type": "integer"
+          },
+          "item_code": {
+            "type": "integer"
+          },
+          "price": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          }
+        },
+        "required": [
+          "date",
+          "premise_code",
+          "item_code",
+          "price"
+        ],
+        "additionalProperties": false
+      },
+      "Export": {
+        "type": "object",
+        "properties": {
+          "dataset_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "export_revision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "format": {
+            "enum": [
+              "csv",
+              "ndjson",
+              "parquet"
+            ]
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "download_url": {
+            "type": "string",
+            "format": "uri-reference"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "version_id",
+          "export_revision",
+          "format",
+          "sha256",
+          "size_bytes",
+          "created_at",
+          "download_url"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "securitySchemes": {
+      "ApiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key"
+      }
+    },
+    "headers": {
+      "RateLimit_Limit": {
+        "schema": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "X_Request_ID": {
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": ""
+      },
+      "Cache_Control": {
+        "required": true,
+        "schema": {
+          "const": "no-store"
+        },
+        "description": ""
+      },
+      "WWW_Authenticate": {
+        "required": true,
+        "schema": {
+          "const": "ApiKey realm=\"RakyatData\""
+        },
+        "description": ""
+      },
+      "Retry_After": {
+        "schema": {
+          "type": "string"
+        }
+      },
+      "Cache_Control_2": {
+        "required": true,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "private, no-cache"
+          ]
+        },
+        "description": "Mutable catalogue, cursor or freshness representation always revalidates."
+      },
+      "ETag": {
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Validator of complete stable response representation"
+      },
+      "RateLimit_Limit_2": {
+        "schema": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "required": false,
+        "description": "MUST be omitted on public immutable responses; may be supplied on private origin responses."
+      },
+      "Cache_Control_3": {
+        "required": true,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "public, max-age=31536000, immutable",
+            "private, no-cache"
+          ]
+        },
+        "description": "Public immutable only for anonymous explicit-version requests to retention-approved public immutable representations. Otherwise private, no-cache."
+      },
+      "X_Request_ID_2": {
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "MUST be omitted on public immutable responses; may be supplied on private origin responses."
+      },
+      "Vary": {
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Includes X-API-Key and Accept-Encoding. Requests carrying an API key bypass shared caches."
+      },
+      "Link": {
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "ETag_2": {
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Strong validator of exact selected export bytes"
+      },
+      "Accept_Ranges": {
+        "required": true,
+        "schema": {
+          "enum": [
+            "bytes",
+            "none"
+          ]
+        },
+        "description": "bytes for Parquet, none otherwise"
+      },
+      "Accept_Ranges_2": {
+        "required": true,
+        "schema": {
+          "const": "bytes"
+        },
+        "description": ""
+      },
+      "Content_Range": {
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "bytes */<representation length>"
+      },
+      "X_Export_Revision": {
+        "required": true,
+        "schema": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": "Exact immutable export revision"
+      },
+      "Location_Export": {
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uri-reference"
+        },
+        "description": "Same-origin revision-qualified URL; never credentials or storage keys"
+      },
+      "Cache_Control_Redirect": {
+        "required": true,
+        "schema": {
+          "enum": [
+            "private, max-age=30",
+            "private, no-cache",
+            "no-store"
+          ]
+        },
+        "description": "30 seconds only for anonymous explicit-version discovery; latest revalidates, keyed requests no-store"
+      },
+      "Content_Disposition_Export": {
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^attachment; filename=\"[A-Za-z0-9_-]+\\.(csv|ndjson|parquet)\"$"
+        },
+        "example": "attachment; filename=\"pricecatcher-v1-r3.parquet\"",
+        "description": "Stable ASCII attachment filename derived from validated dataset, version, revision and format identifiers. No path separators, control characters, raw untrusted header text or storage keys. Sanitize opaque identifiers deterministically."
+      }
+    },
+    "parameters": {
+      "query_limit": {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "default": 100
+        },
+        "description": "Maximum records"
+      },
+      "query_cursor": {
+        "name": "cursor",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Opaque cursor bound to filters, ordering and snapshot"
+      },
+      "query_agency_id": {
+        "name": "agency_id",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "query_enabled": {
+        "name": "enabled",
+        "in": "query",
+        "schema": {
+          "type": "boolean"
+        }
+      },
+      "path_id": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      },
+      "query_version": {
+        "name": "version",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Immutable snapshot ID; omitted selects current only on first request"
+      },
+      "query_filters": {
+        "name": "filters",
+        "in": "query",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Filter"
+              },
+              "maxItems": 20
+            }
+          }
+        },
+        "description": "Percent-encoded JSON array; AND semantics"
+      },
+      "query_sort": {
+        "name": "sort",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Comma-separated allowlisted fields, optional minus for descending"
+      },
+      "header_If_None_Match": {
+        "name": "If-None-Match",
+        "in": "header",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "query_version_2": {
+        "name": "version",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Dataset version to resolve; omitted selects latest"
+      },
+      "query_format": {
+        "name": "format",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "enum": [
+            "csv",
+            "parquet",
+            "ndjson"
+          ],
+          "default": "parquet"
+        },
+        "description": "Export format"
+      },
+      "header_Range": {
+        "name": "Range",
+        "in": "header",
+        "schema": {
+          "type": "string"
+        },
+        "description": "Single byte range on pinned Parquet revision URL only"
+      },
+      "header_If_Range": {
+        "name": "If-Range",
+        "in": "header",
+        "schema": {
+          "type": "string"
+        },
+        "description": "Strong ETag of selected export revision; mismatch returns full 200 for the same revision"
+      },
+      "query_version_3": {
+        "name": "version",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Required immutable snapshot ID"
+      },
+      "query_from": {
+        "name": "from",
+        "in": "query",
+        "schema": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "query_to": {
+        "name": "to",
+        "in": "query",
+        "schema": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "query_premise_code": {
+        "name": "premise_code",
+        "in": "query",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "query_item_code": {
+        "name": "item_code",
+        "in": "query",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "path_export_revision": {
+        "name": "export_revision",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "description": "Immutable representation identifier scoped to dataset"
+      },
+      "header_Range_alias": {
+        "name": "Range",
+        "in": "header",
+        "schema": {
+          "type": "string"
+        },
+        "description": "Accepted but ignored while resolving the 307 redirect; no bytes served."
+      },
+      "header_If_Range_alias": {
+        "name": "If-Range",
+        "in": "header",
+        "schema": {
+          "type": "string"
+        },
+        "description": "Accepted but ignored on the 307; evaluated only on the target revision request."
+      }
+    },
+    "responses": {
+      "200_listAgencies": {
+        "description": "Successful response",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Agency"
+                  }
+                },
+                "next_cursor": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "request_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "data",
+                "next_cursor",
+                "request_id"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "headers": {
+          "RateLimit-Limit": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "RateLimit-Remaining": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "RateLimit-Reset": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID"
+          },
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control"
+          }
+        }
+      },
+      "400_INVALID_REQUEST": {
+        "description": "INVALID_REQUEST",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "urn:rakyatdata:problem:invalid-request"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "401_INVALID_API_KEY": {
+        "description": "INVALID_API_KEY",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID"
+          },
+          "WWW-Authenticate": {
+            "$ref": "#/components/headers/WWW_Authenticate"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "urn:rakyatdata:problem:invalid-api-key"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "404_NOT_FOUND": {
+        "description": "NOT_FOUND",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "urn:rakyatdata:problem:not-found"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "409_SNAPSHOT_CONFLICT": {
+        "description": "SNAPSHOT_CONFLICT",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "urn:rakyatdata:problem:snapshot-conflict"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "429_RATE_LIMITED": {
+        "description": "RATE_LIMITED",
+        "headers": {
+          "Retry-After": {
+            "$ref": "#/components/headers/Retry_After"
+          },
+          "RateLimit-Limit": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "RateLimit-Remaining": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "RateLimit-Reset": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "urn:rakyatdata:problem:rate-limited"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "503_UNAVAILABLE": {
+        "description": "UNAVAILABLE",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "urn:rakyatdata:problem:unavailable"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "200_listDatasets": {
+        "description": "Successful response",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Dataset"
+                  }
+                },
+                "next_cursor": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "request_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "data",
+                "next_cursor",
+                "request_id"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "headers": {
+          "RateLimit-Limit": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "RateLimit-Remaining": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "RateLimit-Reset": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID"
+          },
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control"
+          }
+        }
+      },
+      "200_getDataset": {
+        "description": "Successful response",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "$ref": "#/components/schemas/Dataset"
+                },
+                "request_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "data",
+                "request_id"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "headers": {
+          "RateLimit-Limit": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "RateLimit-Remaining": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "RateLimit-Reset": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID"
+          },
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control"
+          }
+        }
+      },
+      "200_listRecords": {
+        "description": "Successful response",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Record"
+                  }
+                },
+                "next_cursor": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "metadata": {
+                  "$ref": "#/components/schemas/Provenance"
+                }
+              },
+              "required": [
+                "data",
+                "next_cursor",
+                "metadata"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "headers": {
+          "RateLimit-Limit": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "RateLimit-Remaining": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "RateLimit-Reset": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID"
+          },
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control_2"
+          },
+          "ETag": {
+            "$ref": "#/components/headers/ETag"
+          }
+        }
+      },
+      "304_listRecords": {
+        "description": "Not modified after authorization and quota checks",
+        "headers": {
+          "ETag": {
+            "$ref": "#/components/headers/ETag"
+          },
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control_2"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID"
+          }
+        }
+      },
+      "403_DATASET_DISABLED": {
+        "description": "DATASET_DISABLED",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "urn:rakyatdata:problem:dataset-disabled"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "200_getSchema": {
+        "description": "Successful response",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "$ref": "#/components/schemas/DatasetSchema"
+                }
+              },
+              "required": [
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "headers": {
+          "RateLimit-Limit": {
+            "$ref": "#/components/headers/RateLimit_Limit_2"
+          },
+          "RateLimit-Remaining": {
+            "$ref": "#/components/headers/RateLimit_Limit_2"
+          },
+          "RateLimit-Reset": {
+            "$ref": "#/components/headers/RateLimit_Limit_2"
+          },
+          "ETag": {
+            "$ref": "#/components/headers/ETag"
+          },
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control_3"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID_2"
+          },
+          "Vary": {
+            "$ref": "#/components/headers/Vary"
+          }
+        }
+      },
+      "304_getSchema": {
+        "description": "Not modified after authorization and quota checks",
+        "headers": {
+          "ETag": {
+            "$ref": "#/components/headers/ETag"
+          },
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control_3"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID_2"
+          },
+          "Vary": {
+            "$ref": "#/components/headers/Vary"
+          }
+        }
+      },
+      "200_listVersions": {
+        "description": "Successful response",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Manifest"
+                  }
+                },
+                "next_cursor": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "data",
+                "next_cursor"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "headers": {
+          "RateLimit-Limit": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "RateLimit-Remaining": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "RateLimit-Reset": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID"
+          },
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control_2"
+          },
+          "ETag": {
+            "$ref": "#/components/headers/ETag"
+          }
+        }
+      },
+      "200_getFreshness": {
+        "description": "Successful response",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "$ref": "#/components/schemas/Freshness"
+                },
+                "request_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "data",
+                "request_id"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "headers": {
+          "RateLimit-Limit": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "RateLimit-Remaining": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "RateLimit-Reset": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID"
+          },
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control"
+          }
+        }
+      },
+      "200_getQuality": {
+        "description": "Successful response",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "$ref": "#/components/schemas/Quality"
+                },
+                "request_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "data",
+                "request_id"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "headers": {
+          "RateLimit-Limit": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "RateLimit-Remaining": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "RateLimit-Reset": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID"
+          },
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control"
+          }
+        }
+      },
+      "200_getHealth": {
+        "description": "Successful response",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "enum": [
+                    "ok",
+                    "degraded"
+                  ]
+                }
+              },
+              "required": [
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "headers": {
+          "RateLimit-Limit": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "RateLimit-Remaining": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "RateLimit-Reset": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID"
+          },
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control"
+          }
+        }
+      },
+      "200_downloadDataset": {
+        "description": "Snapshot export; provenance link points to immutable manifest",
+        "headers": {
+          "Link": {
+            "$ref": "#/components/headers/Link"
+          },
+          "X-Dataset-Version": {
+            "$ref": "#/components/headers/Link"
+          },
+          "RateLimit-Limit": {
+            "$ref": "#/components/headers/RateLimit_Limit_2"
+          },
+          "RateLimit-Remaining": {
+            "$ref": "#/components/headers/RateLimit_Limit_2"
+          },
+          "RateLimit-Reset": {
+            "$ref": "#/components/headers/RateLimit_Limit_2"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID_2"
+          },
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control_3"
+          },
+          "ETag": {
+            "$ref": "#/components/headers/ETag_2"
+          },
+          "Accept-Ranges": {
+            "$ref": "#/components/headers/Accept_Ranges"
+          },
+          "Vary": {
+            "$ref": "#/components/headers/Vary"
+          },
+          "X-Export-Revision": {
+            "$ref": "#/components/headers/X_Export_Revision"
+          },
+          "Content-Disposition": {
+            "$ref": "#/components/headers/Content_Disposition_Export"
+          }
+        },
+        "content": {
+          "text/csv": {
+            "schema": {
+              "type": "string"
+            }
+          },
+          "application/vnd.apache.parquet": {
+            "schema": {
+              "type": "string",
+              "format": "binary"
+            }
+          },
+          "application/x-ndjson": {
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "206_downloadDataset": {
+        "description": "Partial Parquet response",
+        "headers": {
+          "Link": {
+            "$ref": "#/components/headers/Link"
+          },
+          "X-Dataset-Version": {
+            "$ref": "#/components/headers/Link"
+          },
+          "RateLimit-Limit": {
+            "$ref": "#/components/headers/RateLimit_Limit_2"
+          },
+          "RateLimit-Remaining": {
+            "$ref": "#/components/headers/RateLimit_Limit_2"
+          },
+          "RateLimit-Reset": {
+            "$ref": "#/components/headers/RateLimit_Limit_2"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID_2"
+          },
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control_3"
+          },
+          "ETag": {
+            "$ref": "#/components/headers/ETag_2"
+          },
+          "Accept-Ranges": {
+            "$ref": "#/components/headers/Accept_Ranges_2"
+          },
+          "Content-Range": {
+            "$ref": "#/components/headers/X_Request_ID"
+          },
+          "Vary": {
+            "$ref": "#/components/headers/Vary"
+          },
+          "X-Export-Revision": {
+            "$ref": "#/components/headers/X_Export_Revision"
+          },
+          "Content-Disposition": {
+            "$ref": "#/components/headers/Content_Disposition_Export"
+          }
+        },
+        "content": {
+          "application/vnd.apache.parquet": {
+            "schema": {
+              "type": "string",
+              "format": "binary"
+            }
+          }
+        }
+      },
+      "304_downloadDataset": {
+        "description": "Not modified after authorization and quota checks",
+        "headers": {
+          "ETag": {
+            "$ref": "#/components/headers/ETag_2"
+          },
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control_3"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID_2"
+          },
+          "Link": {
+            "$ref": "#/components/headers/Link"
+          },
+          "X-Dataset-Version": {
+            "$ref": "#/components/headers/Link"
+          },
+          "Vary": {
+            "$ref": "#/components/headers/Vary"
+          },
+          "X-Export-Revision": {
+            "$ref": "#/components/headers/X_Export_Revision"
+          }
+        }
+      },
+      "400_INVALID_REQUEST_or_UNSUPPORTED_FORMAT": {
+        "description": "INVALID_REQUEST or UNSUPPORTED_FORMAT",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "urn:rakyatdata:problem:invalid-request",
+                        "urn:rakyatdata:problem:unsupported-format"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "416_RANGE_NOT_SATISFIABLE": {
+        "description": "RANGE_NOT_SATISFIABLE",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID"
+          },
+          "Content-Range": {
+            "$ref": "#/components/headers/Content_Range"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "urn:rakyatdata:problem:range-not-satisfiable"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "200_executeGraphQL": {
+        "description": "GraphQL execution result including field errors",
+        "content": {
+          "application/graphql-response+json": {
+            "schema": {
+              "$ref": "#/components/schemas/GraphQLResponse"
+            }
+          }
+        },
+        "headers": {
+          "RateLimit-Limit": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "RateLimit-Remaining": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "RateLimit-Reset": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID"
+          },
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control"
+          }
+        }
+      },
+      "200_getManifest": {
+        "description": "Successful response",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "$ref": "#/components/schemas/Manifest"
+                }
+              },
+              "required": [
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "headers": {
+          "RateLimit-Limit": {
+            "$ref": "#/components/headers/RateLimit_Limit_2"
+          },
+          "RateLimit-Remaining": {
+            "$ref": "#/components/headers/RateLimit_Limit_2"
+          },
+          "RateLimit-Reset": {
+            "$ref": "#/components/headers/RateLimit_Limit_2"
+          },
+          "ETag": {
+            "$ref": "#/components/headers/ETag"
+          },
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control_3"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID_2"
+          },
+          "Vary": {
+            "$ref": "#/components/headers/Vary"
+          }
+        }
+      },
+      "200_listPrices": {
+        "description": "Successful response",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PriceRecord"
+                  }
+                },
+                "next_cursor": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "metadata": {
+                  "$ref": "#/components/schemas/Provenance"
+                }
+              },
+              "required": [
+                "data",
+                "next_cursor",
+                "metadata"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "headers": {
+          "RateLimit-Limit": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "RateLimit-Remaining": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "RateLimit-Reset": {
+            "$ref": "#/components/headers/RateLimit_Limit"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID"
+          },
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control_2"
+          },
+          "ETag": {
+            "$ref": "#/components/headers/ETag"
+          }
+        }
+      },
+      "307_resolveExport": {
+        "description": "Temporary redirect to immutable export revision. No bytes returned. Resolve again to discover newer representation.",
+        "headers": {
+          "Location": {
+            "$ref": "#/components/headers/Location_Export"
+          },
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control_Redirect"
+          },
+          "Vary": {
+            "$ref": "#/components/headers/Vary"
+          },
+          "X-Dataset-Version": {
+            "$ref": "#/components/headers/Link"
+          },
+          "X-Export-Revision": {
+            "$ref": "#/components/headers/X_Export_Revision"
+          }
+        }
+      },
+      "200_listExports": {
+        "description": "Current available export revision per format for pinned dataset version",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/Cache_Control_2"
+          },
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X_Request_ID"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "type": "array",
+                  "maxItems": 3,
+                  "items": {
+                    "$ref": "#/components/schemas/Export"
+                  }
+                },
+                "request_id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "data",
+                "request_id"
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080",
+      "description": "Proposed local development only"
+    }
+  ],
+  "security": [
+    {},
+    {
+      "ApiKey": []
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE rakyatdata.ingestion_run\n               SET outcome = 'succeeded', ended_at = clock_timestamp(),\n                   result_version_id = CASE WHEN $3::bigint IS NULL THEN NULL ELSE $4 END,\n                   result_generation = $3, result_event_id = $5\n               WHERE dataset_id = $1 AND run_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c7b1e4d56c0b070ec8f57fe8e517e84db15c84ecbf734e77203523bfef3c683f"
+}

@@ -1,0 +1,403 @@
+name: D2 dependency experiment
+
+on:
+  pull_request:
+    branches: [develop, dev]
+    paths:
+      - 'tests/fixtures/d2-transport/**'
+      - '.github/workflows/d2-fixture.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out reviewed revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install exact toolchains
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal --component rustfmt --component clippy
+          rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
+      - name: Verify committed isolated candidate graph
+        working-directory: tests/fixtures/d2-transport
+        run: |
+          set -euo pipefail
+          cargo +1.95.0 fetch --locked
+          sha256sum Cargo.lock
+          cat Cargo.lock
+          cargo +1.95.0 metadata --locked --offline --format-version 1 > "$RUNNER_TEMP/d2-metadata.json"
+          python3 ../../../scripts/check-tls-policy.py < "$RUNNER_TEMP/d2-metadata.json"
+          python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); print("\n".join(str((x["name"],x["version"],x["rust_version"],x["license"],x["source"])) for x in p["packages"]))' "$RUNNER_TEMP/d2-metadata.json"
+          cargo +1.95.0 tree --locked --offline -e features
+          cargo +1.95.0 tree --locked --offline -d
+      - name: Compile and exercise identical locked graph
+        run: |
+          set -euo pipefail
+          manifest=tests/fixtures/d2-transport/Cargo.toml
+          for toolchain in 1.95.0 1.100.1; do
+            rustc +"$toolchain" --version
+            cargo +"$toolchain" fmt --manifest-path "$manifest" -- --check
+            cargo +"$toolchain" clippy --locked --offline --manifest-path "$manifest" --all-targets -- -D warnings
+            cargo +"$toolchain" build --locked --offline --manifest-path "$manifest"
+            python3 tests/fixtures/d2-transport/run.py "$toolchain"
+            RUSTDOCFLAGS="-D warnings" cargo +"$toolchain" doc --locked --offline --manifest-path "$manifest" --no-deps
+          done
+      - name: Verify fixture and product lockfiles unchanged
+        run: git diff --exit-code -- Cargo.lock Cargo.toml crates tests/fixtures/d2-transport/Cargo.lock
+
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: tests/fixtures/d2-transport
+    steps:
+      - name: Check out reviewed revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned audit tools
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.1 --profile minimal
+          cargo +1.100.1 install --locked --version '=0.22.3' cargo-deny
+          # Pin the published source archive and replace only the yanked XML dependency.
+          evidence="$RUNNER_TEMP/d2-evidence"
+          tool="$RUNNER_TEMP/d2-sbom-tool"
+          mkdir -p "$evidence/sbom-tool" "$tool"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --retry 3 --max-time 120 \
+            https://static.crates.io/crates/cargo-cyclonedx/cargo-cyclonedx-0.5.10.crate \
+            -o "$tool/source.crate"
+          echo "705522d9b1837be5dfdd3829791140a85cbba18f64b9af577c932bbbe5dbdba7  $tool/source.crate" | sha256sum --check
+          sha256sum "$tool/source.crate" > "$evidence/sbom-tool/source-sha256.txt"
+          python3 - "$tool" "$evidence/sbom-tool" <<'PY'
+          import pathlib
+          import sys
+          import tarfile
+          import tomllib
+
+          tool, evidence = map(pathlib.Path, sys.argv[1:])
+          with tarfile.open(tool / "source.crate", "r:gz") as archive:
+              archive.extractall(tool, filter="data")
+          source = tool / "cargo-cyclonedx-0.5.10"
+          manifest = tomllib.loads((source / "Cargo.toml").read_text())
+          if (manifest["package"]["name"], manifest["package"]["version"]) != ("cargo-cyclonedx", "0.5.10"):
+              raise SystemExit("unexpected SBOM generator source identity")
+          lock = source / "Cargo.lock"
+          original = lock.read_text()
+          expected = {
+              "name": "xml-rs",
+              "version": "0.8.19",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "0fcb9cbac069e033553e8bb871be2fbdffcab578eb25bd0f7c508cedc6dcd75a",
+          }
+          updated = dict(expected, version="0.8.29",
+                         checksum="e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7")
+          parsed = tomllib.loads(original)
+          entries = [p for p in parsed["package"] if p["name"] == "xml-rs"]
+          if entries != [expected]:
+              raise SystemExit("unexpected upstream XML dependency; review tool lock")
+          # Both releases have no dependencies; the published 0.9.0 BOM library allows ^0.8.16.
+          def block(package):
+              return "\n".join(f'{key} = "{value}"' for key, value in package.items())
+          old, new = block(expected), block(updated)
+          if original.count(old) != 1:
+              raise SystemExit("unexpected lockfile serialization")
+          patched = original.replace(old, new)
+          parsed["package"][parsed["package"].index(expected)] = updated
+          if tomllib.loads(patched) != parsed:
+              raise SystemExit("tool lock changed outside the approved XML replacement")
+          (evidence / "upstream.Cargo.lock").write_text(original)
+          lock.write_text(patched)
+          (evidence / "patched.Cargo.lock").write_text(patched)
+          PY
+          source="$tool/cargo-cyclonedx-0.5.10"
+          cargo +1.100.1 fetch --locked --manifest-path "$source/Cargo.toml" 2>&1 | tee "$evidence/sbom-tool/fetch.log"
+          cargo +1.100.1 install --locked --path "$source" 2>&1 | tee "$evidence/sbom-tool/install.log"
+          cmp "$source/Cargo.lock" "$evidence/sbom-tool/patched.Cargo.lock"
+          if grep -Ei '(^| )warning:.*yanked' "$evidence/sbom-tool/"*.log; then
+            echo "Yanked SBOM tool dependency requires review" >&2
+            exit 1
+          fi
+      - name: Capture locked registry graph
+        id: graph
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/d2-evidence"
+          mkdir -p "$evidence"
+          git rev-parse HEAD > "$evidence/source-revision.txt"
+          cargo +1.100.1 deny --version > "$evidence/tool-versions.txt"
+          cargo +1.100.1 cyclonedx --version >> "$evidence/tool-versions.txt"
+          cargo +1.100.1 fetch --locked
+          cargo +1.100.1 metadata --locked --offline --format-version 1 > "$evidence/metadata.json"
+          sha256sum Cargo.lock | tee "$evidence/lock-sha256.txt"
+          cp Cargo.lock deny.toml "$evidence/"
+      - name: Verify certificate-data license provenance
+        run: |
+          set -euo pipefail
+          python3 test-certificate-license-evidence.py
+          python3 capture-certificate-license-evidence.py Cargo.lock ../../../Cargo.lock "$RUNNER_TEMP/d2-evidence/certificate-licenses"
+      - name: Generate all-target CycloneDX SBOM and verify coverage
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/d2-evidence"
+          CARGO_NET_OFFLINE=true cargo +1.100.1 cyclonedx --format json --spec-version 1.5 --all --target all
+          # The tool may add a format-specific suffix; require exactly one JSON output.
+          mapfile -d '' -t boms < <(find . -maxdepth 1 -type f -name '*.json' -print0)
+          test "${#boms[@]}" -eq 1
+          cp "${boms[0]}" "$evidence/sbom.cdx.json"
+          python3 - "$evidence" <<'PY'
+          import json
+          import pathlib
+          import sys
+          import tomllib
+
+          evidence = pathlib.Path(sys.argv[1])
+          with (evidence / "Cargo.lock").open("rb") as file:
+              packages = tomllib.load(file)["package"]
+          metadata = json.loads((evidence / "metadata.json").read_text())
+          bom = json.loads((evidence / "sbom.cdx.json").read_text())
+          if bom.get("bomFormat") != "CycloneDX" or bom.get("specVersion") != "1.5":
+              raise SystemExit("unexpected SBOM format")
+          expected = {(p["name"], p["version"]) for p in packages}
+          resolved = {(p["name"], p["version"]) for p in metadata["packages"]}
+          if expected != resolved:
+              raise SystemExit("metadata does not cover the lockfile exactly")
+          components = [bom["metadata"]["component"], *bom.get("components", [])]
+          actual = set()
+          while components:
+              component = components.pop()
+              actual.add((component["name"], component.get("version")))
+              components.extend(component.get("components", []))
+          missing = expected - actual
+          if missing:
+              raise SystemExit(f"missing SBOM packages: {sorted(missing)}")
+          print(f"SBOM coverage: {len(expected)} locked packages")
+          PY
+      - name: Screen advisories, yanks, licenses and sources
+        if: always() && !cancelled() && steps.graph.outcome == 'success'
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/d2-evidence"
+          status=0
+          cargo +1.100.1 deny --manifest-path Cargo.toml --metadata-path "$evidence/metadata.json" --format json --log-level debug --config deny.toml check advisories licenses sources 2>&1 | tee "$evidence/audit.jsonl" || status=$?
+          # Record the actual fetched database revision, not a separately queried remote HEAD.
+          mapfile -d '' -t dbs < <(find "$RUNNER_TEMP/d2-advisory-dbs" -mindepth 1 -maxdepth 1 -type d -print0)
+          test "${#dbs[@]}" -eq 1
+          git -C "${dbs[0]}" rev-parse --verify HEAD | tee "$evidence/advisory-db-revision.txt"
+          test -s "$evidence/advisory-db-revision.txt"
+          exit "$status"
+      - name: Reconcile screened packages against locked metadata
+        if: always() && !cancelled() && steps.graph.outcome == 'success'
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/d2-evidence"
+          # Match the check's graph inputs and license confidence threshold.
+          cargo +1.100.1 deny --manifest-path Cargo.toml --metadata-path "$evidence/metadata.json" --config deny.toml list --format json --layout crate --threshold 0.95 > "$evidence/audit-inventory.json"
+          python3 - "$evidence" <<'PY'
+          import json
+          import pathlib
+          import re
+          import sys
+          
+          evidence = pathlib.Path(sys.argv[1])
+          metadata = json.loads((evidence / "metadata.json").read_text())
+          inventory = json.loads((evidence / "audit-inventory.json").read_text())
+          expected = {(p["name"], p["version"]) for p in metadata["packages"]}
+          # cargo-deny 0.22.3 serializes crate-layout keys as "name version source".
+          # Reject ambiguous name/version pairs rather than silently coalescing sources.
+          screened = {tuple(k.split(maxsplit=2)[:2]) for k in inventory}
+          if len(expected) != len(metadata["packages"]) or len(screened) != len(inventory):
+              raise SystemExit("ambiguous package identities in coverage evidence")
+          filtered = set()
+          counts = []
+          for line in (evidence / "audit.jsonl").read_text().splitlines():
+              item = json.loads(line)
+              if item.get("type") != "log":
+                  continue
+              message = item["fields"]["message"]
+              match = re.fullmatch(r"gathered (\d+) crates in \d+ms", message)
+              if match:
+                  counts.append(int(match.group(1)))
+              if message.startswith("filtered "):
+                  name, version, *_ = message.split()[1:]
+                  filtered.add((name, version))
+          missing = expected - screened
+          unexpected = screened - expected
+          report = {
+              "locked_package_count": len(expected),
+              "screened_package_count": len(screened),
+              "screened_packages": sorted(screened),
+              "missing_packages": sorted(missing),
+              "unexpected_packages": sorted(unexpected),
+              "filtered_packages": sorted(filtered),
+              "audit_gathered_counts": counts,
+              "coverage_complete": not missing and not unexpected,
+          }
+          (evidence / "audit-coverage.json").write_text(json.dumps(report, indent=2) + "\n")
+          print(json.dumps({k: v for k, v in report.items() if k != "screened_packages"}, indent=2))
+          if unexpected or missing != filtered or counts != [len(screened)]:
+              raise SystemExit("inventory does not reconcile with audit graph diagnostics")
+          if missing:
+              print("Adoption blocked: filtered lockfile packages require separate assessment.")
+          PY
+      - name: Screen exact filtered Serde packages in an isolated graph
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/d2-evidence"
+          supplemental="$evidence/supplemental"
+          mkdir "$supplemental"
+          # This disposable workspace is evidence only, not a product or fixture change.
+          python3 - "$evidence" <<'PY'
+          import json
+          import pathlib
+          import sys
+          import tomllib
+
+          evidence = pathlib.Path(sys.argv[1])
+          supplemental = evidence / "supplemental"
+          coverage = json.loads((evidence / "audit-coverage.json").read_text())
+          expected_missing = {(name, "1.0.229") for name in ("serde", "serde_core", "serde_derive")}
+          if {tuple(p) for p in coverage["missing_packages"]} != expected_missing:
+              raise SystemExit("filtered graph changed; review the supplemental scope")
+          manifest = """[workspace]
+          resolver = "3"
+          [package]
+          name = "rakyatdata-d2-audit-only"
+          version = "0.0.0"
+          edition = "2024"
+          publish = false
+          license = "Apache-2.0"
+          [lib]
+          path = "lib.rs"
+          [dependencies]
+          serde = "=1.0.229"
+          serde_core = "=1.0.229"
+          serde_derive = "=1.0.229"
+          """
+          (supplemental / "Cargo.toml").write_text(manifest)
+          (supplemental / "lib.rs").write_text("// Audit-only workspace; no runtime code.\n")
+          policy = (evidence / "deny.toml").read_text()
+          exception_line = 'exceptions = [{ crate = "webpki-root-certs@1.0.12", allow = ["CDLA-Permissive-2.0"] }]'
+          if policy.count(exception_line) != 1:
+              raise SystemExit("review changed license policy before supplemental screening")
+          # Narrow the policy to the licenses observed in the isolated Serde graph.
+          # Unused allowances trigger diagnostics; do not suppress those warnings.
+          allow_line = 'allow = ["Apache-2.0", "MIT", "ISC", "BSD-3-Clause", "Unicode-3.0"]'
+          if policy.count(allow_line) != 1:
+              raise SystemExit("review changed license allowlist before supplemental screening")
+          strict_policy = policy.replace(exception_line, "exceptions = []").replace(
+              allow_line, 'allow = ["Apache-2.0", "MIT", "Unicode-3.0"]'
+          )
+          original = tomllib.loads(policy)
+          original["licenses"]["exceptions"] = []
+          original["licenses"]["allow"] = ["Apache-2.0", "MIT", "Unicode-3.0"]
+          if tomllib.loads(strict_policy) != original:
+              raise SystemExit("unexpected supplemental policy change")
+          (supplemental / "deny.toml").write_text(strict_policy)
+          PY
+          cp "$evidence/Cargo.lock" "$supplemental/Cargo.lock"
+          cd "$supplemental"
+          # Resolve a smaller graph from a copy of the original lock using only cached crates.
+          cargo +1.100.1 metadata --offline --format-version 1 > /dev/null
+          cargo +1.100.1 metadata --locked --offline --format-version 1 > metadata.json
+          python3 - "$evidence" <<'PY'
+          import json
+          import pathlib
+          import sys
+          import tomllib
+
+          evidence = pathlib.Path(sys.argv[1])
+          supplemental = evidence / "supplemental"
+          def registry_entries(path):
+              with path.open("rb") as stream:
+                  pkgs = tomllib.load(stream)["package"]
+              return {(p["name"], p["version"], p["source"], p["checksum"]) for p in pkgs if "source" in p}
+          original = registry_entries(evidence / "Cargo.lock")
+          selected = registry_entries(supplemental / "Cargo.lock")
+          if not selected or not selected <= original:
+              raise SystemExit("supplemental registry identity/checksum differs from fixture lock")
+          metadata = json.loads((supplemental / "metadata.json").read_text())
+          root = metadata["resolve"]["root"]
+          registry = {(p["name"], p["version"], p["source"]) for p in metadata["packages"] if p["id"] != root}
+          if registry != {(n, v, s) for n, v, s, _ in selected}:
+              raise SystemExit("supplemental metadata and lock identities differ")
+          print(f"Supplemental registry identities verified against original lock: {len(selected)}")
+          PY
+          # Reuse the advisory DB fetched in the original audit; do not refresh it mid-scan.
+          cargo +1.100.1 deny --offline --locked --manifest-path Cargo.toml --metadata-path metadata.json --config deny.toml --format json --log-level debug check advisories licenses sources 2>&1 | tee audit.jsonl
+          cargo +1.100.1 deny --offline --locked --manifest-path Cargo.toml --metadata-path metadata.json --config deny.toml list --format json --layout crate --threshold 0.95 > audit-inventory.json
+          mapfile -d '' -t dbs < <(find "$RUNNER_TEMP/d2-advisory-dbs" -mindepth 1 -maxdepth 1 -type d -print0)
+          test "${#dbs[@]}" -eq 1
+          git -C "${dbs[0]}" rev-parse --verify HEAD > advisory-db-revision.txt
+          cmp "$evidence/advisory-db-revision.txt" advisory-db-revision.txt
+          python3 - "$evidence" <<'PY'
+          import json
+          import pathlib
+          import re
+          import sys
+
+          evidence = pathlib.Path(sys.argv[1])
+          supplemental = evidence / "supplemental"
+          primary = json.loads((evidence / "audit-coverage.json").read_text())
+          metadata = json.loads((supplemental / "metadata.json").read_text())
+          root = metadata["resolve"]["root"]
+          expected = {(p["name"], p["version"]) for p in metadata["packages"]}
+          root_identity, = {(p["name"], p["version"]) for p in metadata["packages"] if p["id"] == root}
+          inventory = json.loads((supplemental / "audit-inventory.json").read_text())
+          screened = {tuple(key.split(maxsplit=2)[:2]) for key in inventory}
+          if len(screened) != len(inventory) or len(expected) != len(metadata["packages"]) or screened != expected:
+              raise SystemExit("supplemental inventory does not cover its exact metadata")
+          counts = []
+          summaries = []
+          for line in (supplemental / "audit.jsonl").read_text().splitlines():
+              item = json.loads(line)
+              if item.get("type") == "log":
+                  message = item["fields"]["message"]
+                  match = re.fullmatch(r"gathered (\d+) crates in \d+ms", message)
+                  if match:
+                      counts.append(int(match.group(1)))
+                  if message.startswith("filtered "):
+                      raise SystemExit("supplemental audit unexpectedly filtered a package")
+              if item.get("type") == "summary":
+                  summaries.append(item["fields"])
+          if counts != [len(screened)] or len(summaries) != 1:
+              raise SystemExit("supplemental audit count or summary missing")
+          for check in ("advisories", "licenses", "sources"):
+              if summaries[0][check]["errors"] or summaries[0][check]["warnings"]:
+                  raise SystemExit(f"supplemental {check} findings require review")
+          primary_screened = {tuple(p) for p in primary["screened_packages"]}
+          missing = {tuple(p) for p in primary["missing_packages"]}
+          combined = primary_screened | (screened - {root_identity})
+          locked = primary_screened | missing
+          if combined != locked or len(combined) != primary["locked_package_count"]:
+              raise SystemExit("combined screening does not cover the original lock")
+          report = {
+              "original_locked_packages": len(locked),
+              "primary_screened_packages": len(primary_screened),
+              "supplementally_screened_packages": sorted(screened - {root_identity}),
+              "newly_covered_packages": sorted(missing),
+              "combined_screened_packages": len(combined),
+              "coverage_complete": True,
+              "supplemental_audit_summary": summaries[0],
+          }
+          (evidence / "combined-audit-coverage.json").write_text(json.dumps(report, indent=2) + "\n")
+          print(f"Combined screening coverage: {len(combined)}/{len(locked)} original locked packages")
+          PY
+      - name: Verify fixture and product graph unchanged
+        if: always() && !cancelled()
+        run: git diff --exit-code -- ../../../Cargo.lock ../../../Cargo.toml ../../../crates Cargo.lock Cargo.toml
+      - name: Retain audit evidence
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: d2-dependency-evidence
+          path: ${{ runner.temp }}/d2-evidence/
+          if-no-files-found: error
+          retention-days: 14

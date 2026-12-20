@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE rakyatdata.event_counter\n                   SET last_sequence = last_sequence + 1\n                   WHERE singleton_id = 1\n                   RETURNING last_sequence",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "last_sequence",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.event_counter",
+            "name": "last_sequence"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f92a1dcb5eb636aa73e0a6a9bc9ead9084b0bdd7d3a378d049b25472d4ece415"
+}

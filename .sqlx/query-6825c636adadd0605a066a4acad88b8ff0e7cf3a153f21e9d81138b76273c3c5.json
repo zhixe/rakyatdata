@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE rakyatdata.ingestion_job\n            SET state = 'retry_wait', lease_owner = NULL, lease_until = NULL, next_attempt_at = clock_timestamp() + $3::bigint * interval '1 microsecond'\n            WHERE dataset_id = $1 AND job_id = $2 AND lease_until > clock_timestamp()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6825c636adadd0605a066a4acad88b8ff0e7cf3a153f21e9d81138b76273c3c5"
+}

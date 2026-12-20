@@ -1,0 +1,3 @@
+# Testing strategy
+
+Trace requirements to tests: ingestion idempotency, interrupted fetch, drift quarantine, corrected partition replay, provenance, pagination stability, malformed inputs and bounded query cost. Unit/property tests for parser and identifiers; integration tests with isolated PostgreSQL and synthetic files; authorized upstream smoke tests separate from deterministic CI; E2E API and tutorial tests; benchmark month partition with hardware, SHA, memory and latency. Security tests cover SSRF, injection, resource caps and secrets. Accessibility and visual review for docs. No tests executed in planning phase.

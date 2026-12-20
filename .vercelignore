@@ -1,0 +1,10 @@
+target/
+.vercel/
+profiling-scratch/
+.env*
+AGENTS.md
+.agents/
+.claude/
+.codex/
+.workspace/
+private-notes/

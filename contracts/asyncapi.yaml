@@ -1,0 +1,67 @@
+{
+  "asyncapi": "3.0.0",
+  "info": {
+    "title": "RakyatData dataset events",
+    "version": "0.1.0-draft",
+    "description": "Proposed read-only WebSocket publication stream. No deployed endpoint."
+  },
+  "channels": {
+    "datasetEvents": {
+      "address": "/v1/events",
+      "messages": {
+        "currentChanged": {
+          "$ref": "#/components/messages/CurrentChanged"
+        }
+      },
+      "description": "Committed current-pointer changes. Application close codes: 4409 RESYNC_REQUIRED, 4408 SLOW_CONSUMER, 4429 RATE_LIMITED, 4503 UNAVAILABLE. See docs/event-delivery.md.",
+      "bindings": {
+        "ws": {
+          "method": "GET",
+          "query": {
+            "type": "object",
+            "properties": {
+              "after": {
+                "type": "string"
+              }
+            }
+          },
+          "bindingVersion": "0.1.0"
+        }
+      }
+    }
+  },
+  "operations": {
+    "sendCurrentChanges": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/datasetEvents"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/datasetEvents/messages/currentChanged"
+        }
+      ]
+    }
+  },
+  "components": {
+    "messages": {
+      "CurrentChanged": {
+        "name": "dataset.current_changed",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-2020-12",
+          "schema": {
+            "$ref": "./dataset-event.schema.json"
+          }
+        }
+      }
+    }
+  },
+  "servers": {
+    "local": {
+      "host": "localhost:8080",
+      "protocol": "ws",
+      "description": "Proposed local development endpoint only"
+    }
+  }
+}
