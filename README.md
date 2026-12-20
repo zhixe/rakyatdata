@@ -197,6 +197,55 @@ version, source attribution, row count, and SHA-256 digests for both files.
 Equivalent rows produce the same version and normalized bytes with the locked
 encoder. The receipt and file are a candidate for a later publication transaction.
 
+## Synthetic staging on Vercel and Neon
+
+The Unix function in `api/staging.rs` serves `/health` and
+`/v1/datasets/verified_storage_dataset/records`. It returns the bundled
+synthetic row only after the restricted reader resolves a matching committed
+artifact receipt. The records endpoint accepts the existing `version` and
+`limit` parameters. Its single page has a null next cursor.
+
+Provision a dedicated `rakyatdata_staging` database on Neon Free and a personal,
+non-commercial Vercel Hobby project only after owner approval. Apply the
+repository migrations as the database owner through Neon's direct endpoint.
+Run `provisioning/staging-synthetic.sql` in that database. It commits the
+synthetic receipt and limits activation to the synthetic dataset.
+
+Create the reader and capability roles in `psql`. Replace the password
+placeholder with a strong throwaway password and keep the role set to `NOLOGIN`
+until the Neon Console generates its real password.
+
+```sql
+CREATE ROLE rakyatdata_catalogue_read NOLOGIN;
+CREATE ROLE rakyatdata_snapshot_read NOLOGIN;
+CREATE ROLE snapshot_reader NOLOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
+    PASSWORD '<throwaway_password>';
+REVOKE TEMPORARY ON DATABASE rakyatdata_staging FROM PUBLIC;
+GRANT CONNECT ON DATABASE rakyatdata_staging TO snapshot_reader;
+GRANT rakyatdata_catalogue_read, rakyatdata_snapshot_read TO snapshot_reader
+    WITH INHERIT TRUE, SET FALSE;
+ALTER ROLE snapshot_reader IN DATABASE rakyatdata_staging SET default_transaction_read_only = on;
+```
+
+Run `provisioning/catalogue-reader.sql` and `provisioning/snapshot-reader.sql`
+as the schema owner. [Reset the reader password in the Neon Console](https://neon.com/docs/manage/roles#create-a-restricted-role-without-exposing-its-password),
+then enable it with `ALTER ROLE snapshot_reader LOGIN;`. Keep the owner
+credentials outside Vercel. Set
+`RAKYATDATA_STAGING_DATABASE_URL` only in the staging environment to the
+restricted reader's pooled Neon DSN. It must name `rakyatdata_staging`, use the
+`snapshot_reader` login, and use Neon's `-pooler` hostname. Set the DSN query to
+`?sslmode=verify-full` as the sole query option. The function enforces certificate
+and hostname verification on every connection.
+
+```sh
+SQLX_OFFLINE=true cargo build --locked --bin staging
+cargo test --locked -p rakyatdata-api --features staging
+```
+
+After the approved staging deployment, check `/health`, then read
+`/v1/datasets/verified_storage_dataset/records?version=synthetic_records_v1&limit=1`.
+The staging proof uses Vercel Hobby and Neon Free without trials or paid add-ons.
+
 ## DEV checks
 
 Both Rust toolchain jobs verify rejected startup options and exercise the

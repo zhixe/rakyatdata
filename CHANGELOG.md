@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 2026-12-18: Add a synthetic-only Vercel staging function backed by a
+  restricted Neon reader with verified TLS and a bundled Parquet artifact.
+  Advance the workspace version to `0.1.0-dev.25` (issue #120).
+
 - 2026-12-18: Serve bounded, versioned blood donations pages through the Unix
   persisted loopback API. Advance the workspace version to `0.1.0-dev.24`
   (issue #118).

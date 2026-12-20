@@ -1,4 +1,5 @@
 /target/
+/.vercel/
 /profiling-scratch/
 .env*
 !.env.example
