@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 2026-12-20: Add a tested README quickstart, endpoint reference, and guide to
+  finding original dataset sources. Document the protected staging preview.
+  Advance the workspace version to `0.1.0-dev.26` (issue #123).
+
 - 2026-12-18: Add a synthetic-only Vercel staging function backed by a
   restricted Neon reader with verified TLS and a bundled Parquet artifact.
   Advance the workspace version to `0.1.0-dev.25` (issue #120).
