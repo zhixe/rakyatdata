@@ -2,127 +2,124 @@
 
 **Data Negara, Untuk Rakyat.** · National data, for everyone.
 
-An independent open-source initiative to unify official Malaysian open data through a Rust-powered, standardized and versioned API.
+RakyatData is an independent open-source project that builds a versioned API for
+Malaysia's official open data. The aim is for each record to tell you who
+published it, where it came from, and which snapshot you read.
 
-> Status: local DEV. The default catalogue and agency endpoints run on loopback with fixture data. RakyatData is an independent project.
+**You can run the API locally today.** The hosted Vercel and Neon preview
+requires sign-in and serves one synthetic dataset. A public API is still
+pending. For official data, visit the publishers in the
+[dataset registry](contracts/dataset-registry.json).
 
-## Start here
+[Run your first query](#run-your-first-query) ·
+[Look up a route](#endpoint-reference) ·
+[Find the original data](#find-the-original-data) ·
+[Maintainer setup](#maintainer-setup)
 
-| Audience | Planned experience |
-| --- | --- |
-| Developers | Typed REST and GraphQL queries, bulk exports |
-| Learners | Step-by-step bilingual tutorials |
-| AI agents | Machine-readable contracts and source provenance |
-| Researchers | Reproducible dataset snapshots and attribution |
+## Run your first query
 
-## How it will work
-
-Official sources → bounded ingestion → immutable source files → validated Parquet → versioned query API.
-
-Read the [engineering blueprint](docs/system-architecture.md) for source evidence, architecture, contracts, security and acceptance gates. See [contributing](CONTRIBUTING.md) and [security](SECURITY.md).
-
-Software license: Apache-2.0 (see [LICENSE](LICENSE)). Source datasets retain their individual licenses.
-
-## Run the synthetic catalogue API
-
-Start the server from the RakyatData repository root:
+Install [Rust with rustup](https://rustup.rs/) and Git. The repository pins
+the Rust toolchain in [rust-toolchain.toml](rust-toolchain.toml). If you
+already have the `dev` checkout, start in that directory.
 
 ```sh
-cargo run --locked -p rakyatdata-api
+git clone --branch dev https://github.com/zhixe/rakyatdata.git
+cd rakyatdata
+cargo run --locked -p rakyatdata-api -- --synthetic-records
 ```
 
-Check liveness and try the catalogue routes in a second terminal:
+Keep the server running. In a second terminal, run these commands. In Windows
+PowerShell, use `curl.exe` in place of `curl`.
 
 ```sh
 curl http://127.0.0.1:3000/health
-curl 'http://127.0.0.1:3000/v1/datasets?agency_id=synthetic_agency&enabled=false&limit=1'
-curl http://127.0.0.1:3000/v1/datasets/synthetic_catalogue
-curl http://127.0.0.1:3000/v1/agencies
-curl http://127.0.0.1:3000/v1/datasets/synthetic_catalogue/freshness
-curl -i http://127.0.0.1:3000/v1/datasets/synthetic_catalogue/versions
-curl -i http://127.0.0.1:3000/v1/datasets/synthetic_catalogue/schema
-curl -i http://127.0.0.1:3000/v1/datasets/synthetic_catalogue/quality
-curl -i http://127.0.0.1:3000/v1/datasets/synthetic_catalogue/records
-curl -i 'http://127.0.0.1:3000/v1/datasets/synthetic_catalogue/exports?version=synthetic_snapshot'
-curl -i 'http://127.0.0.1:3000/v1/datasets/synthetic_catalogue/download?format=csv'
+curl 'http://127.0.0.1:3000/v1/datasets?enabled=true'
+curl 'http://127.0.0.1:3000/v1/datasets/synthetic_catalogue/records?version=synthetic_records_v1&limit=1'
 ```
 
-Use `-- --port <port>` to change the port. The server always binds to `127.0.0.1`.
-`GET /health` reports process liveness with `{"status":"ok"}`. It answers
-without credentials and does not check the catalogue, database, or upstream
-sources.
-A known fixture returns dataset metadata with a null current version. The list
-accepts optional `agency_id` and `enabled` filters. Agency IDs are matched
-exactly, must be nonblank, and can be up to 128 bytes. The `limit` parameter
-defaults to 100 and accepts values from 1 through 1000. A filter with no matches
-returns an empty list. The synthetic collection fits on one page, so
-`next_cursor` is null. Invalid or duplicate query parameters, including any
-supplied cursor, return HTTP 400. Malformed and unknown dataset IDs return
-HTTP 400 and 404, respectively. The agency list resolves the synthetic agency
-ID to its display name. It accepts the same `limit` range and returns a null
-next cursor. The synthetic dataset has never been retrieved or published, so
-its freshness status is `unknown` and both timestamps are null. The dataset
-remains discoverable. Its versions, schema, quality and records routes return
-`403 DATASET_DISABLED`, including on conditional requests. Versions and records
-accept the same `limit` range and reject cursors. Schema, quality and records
-accept an optional opaque `version` ID. The DEV records route rejects
-`filters` and `sort` parameters. Export discovery requires a `version`. The
-download alias accepts an optional `version` and a `format` of `csv`,
-`parquet` (the default), or `ndjson`. Both return `403 DATASET_DISABLED`
-for the disabled fixture, including requests with range or conditional headers.
-The default server has no readable snapshot or export storage.
-An unavailable reader or invalid dataset metadata
-returns a redacted HTTP 503. Responses use
-`Cache-Control: no-store` and include a request ID.
-This DEV slice uses the dataset, agency, freshness and problem shapes from the
-[draft contract](contracts/openapi.yaml). Hosted authentication, rate limiting,
-database access and live data connectors remain future work.
+Health returns `{"status":"ok"}`. The catalogue lists `synthetic_catalogue`
+as enabled. The records response includes this row and its provenance.
 
-### Try a synthetic record
+```json
+{"id":"fixture_a","title_en":"Synthetic A"}
+```
 
-Launch a second loopback server with a readable, in-memory snapshot:
+Download the same version as a CSV. The `-L` flag follows the redirect to the
+exact export revision.
 
 ```sh
-cargo run --locked -p rakyatdata-api -- --port 3001 --synthetic-records
-curl 'http://127.0.0.1:3001/v1/datasets/synthetic_catalogue/records?version=synthetic_records_v1'
+curl -L 'http://127.0.0.1:3000/v1/datasets/synthetic_catalogue/download?version=synthetic_records_v1&format=csv' -o synthetic.csv
 ```
 
-The snapshot contains one generated record under CC0-1.0. Omit `version` to
-read the current snapshot. The opt-in requires no external services.
+Omit `--synthetic-records` to run the default catalogue with a disabled
+fixture. It still shows dataset metadata, and data routes return
+`403 DATASET_DISABLED`. Use `-- --port 3001 --synthetic-records` if port 3000
+is busy. The server binds to `127.0.0.1`.
 
-List the available version before pinning a record request:
+## Endpoint reference
 
-```sh
-curl -i 'http://127.0.0.1:3001/v1/datasets/synthetic_catalogue/versions?limit=1'
-```
+These `GET` routes are registered by the local catalogue and in-memory
+synthetic profiles. Path values in braces are required. Query parameters are
+optional unless marked **required**.
 
-The single page contains the same manifest as the pinned manifest endpoint and
-has a null `next_cursor`. The response uses `no-store` and a strong ETag.
-Sending that ETag in `If-None-Match` returns a bodyless `304`.
+| Path | Query parameters | What you get |
+| --- | --- | --- |
+| `/health` | None | Process liveness |
+| `/v1/agencies` | `limit` | Agency IDs and names |
+| `/v1/datasets` | `limit`, `agency_id`, `enabled` | Datasets filtered by exact agency ID or by enabled status (`true` or `false`) |
+| `/v1/datasets/{id}` | None | Dataset metadata and source URL |
+| `/v1/datasets/{id}/freshness` | None | Freshness status and timestamps |
+| `/v1/datasets/{id}/versions` | `limit` | Available snapshot versions |
+| `/v1/datasets/{id}/schema` | `version` | Fields, types, and schema fingerprint |
+| `/v1/datasets/{id}/manifest` | `version` **required** | Snapshot identity and provenance |
+| `/v1/datasets/{id}/quality` | `version` | Error response until quality reports are implemented |
+| `/v1/datasets/{id}/records` | `version`, `limit` | Rows and source metadata |
+| `/v1/datasets/{id}/exports` | `version` **required** | Export revision, byte length, and SHA-256 |
+| `/v1/datasets/{id}/exports/{revision}` | None | Bytes for that export revision |
+| `/v1/datasets/{id}/download` | `version`, `format` | Redirect to the export revision. Use `format=csv` for the synthetic snapshot. |
 
-Discover the CSV revision and download the same pinned snapshot:
+`limit` defaults to 100 and accepts 1 through 1000. Where supported, omit
+`version` for the current snapshot. The in-memory fixture has one page and
+returns `next_cursor: null`. This profile rejects `cursor`, `filters`, and
+`sort` on records requests. Send `If-None-Match` on versions, schema, manifest,
+or export revision reads to revalidate a stored response.
 
-```sh
-curl 'http://127.0.0.1:3001/v1/datasets/synthetic_catalogue/exports?version=synthetic_records_v1'
-curl -L 'http://127.0.0.1:3001/v1/datasets/synthetic_catalogue/download?version=synthetic_records_v1&format=csv'
-```
+The hosted preview serves `/health` and
+`/v1/datasets/verified_storage_dataset/records`. The records route accepts
+optional `version` and `limit`. Use `synthetic_records_v1` to pin the read.
+Open the preview URL provided to you and sign in to Vercel. Requests for live
+dataset records return `404`.
 
-Discovery includes the CSV SHA-256 and byte length. The download redirects to a
-revision URL with a strong ETag. CSV is the only generated export in this
-profile, so send `format=csv` explicitly. The artifact is kept in memory.
-Responses use `no-store`. The CSV revision links to its version manifest, which
-identifies the source, license and logical schema fingerprint:
+The Unix persisted profile also exposes health and records. National blood
+donations pagination was verified locally in disposable PostgreSQL. Use the
+returned `next_cursor` unchanged to read the next page. Public prices,
+GraphQL, and WebSocket events are still proposals. See the
+[draft OpenAPI contract](contracts/openapi.yaml),
+[GraphQL schema](contracts/schema.graphql), and
+[WebSocket contract](contracts/asyncapi.yaml) for the planned interfaces.
 
-```sh
-curl 'http://127.0.0.1:3001/v1/datasets/synthetic_catalogue/manifest?version=synthetic_records_v1'
-curl 'http://127.0.0.1:3001/v1/datasets/synthetic_catalogue/schema?version=synthetic_records_v1'
-```
+## Find the original data
 
-The manifest requires a version. The schema also supports the current version
-when `version` is omitted. Its fingerprint is the SHA-256 of the compact
-canonical JSON object containing the ordered `fields` array, with object keys
-sorted lexicographically. The manifest timestamps date the synthetic fixture's
-publication to the repository. Its source publication time is unknown.
+Start with the [dataset registry](contracts/dataset-registry.json).
+`source` links to the publisher's catalogue page. `access` points to the
+upstream download or API. Check `publisher`, `license`, and `enabled` before
+using a listed dataset.
+
+| Dataset | Where the data originates | RakyatData status |
+| --- | --- | --- |
+| National blood donations | [Ministry of Health Malaysia and National Blood Centre](https://data.moh.gov.my/data-catalogue/blood_donations) | A December 2026 snapshot with 38,280 rows passed local API readback. Hosted access is pending. |
+| PriceCatcher | [KPDN and DOSM price observations](https://data.gov.my/data-catalogue/pricecatcher) | Historical files and lookups have been profiled. API access is pending. |
+| Weather forecasts and warnings | [MET Malaysia weather API](https://developer.data.gov.my/realtime-api/weather.en) | Sample responses have been profiled. API access is pending. |
+
+In a records response, look for `metadata.source`, `metadata.publisher`,
+`metadata.license`, and `metadata.version_id`. Keep those fields with your
+results so someone else can find the same source and snapshot. The synthetic
+fixture points to `example.invalid`.
+
+## Maintainer setup
+
+<details>
+<summary>Persisted PostgreSQL, offline imports, and staging provisioning</summary>
 
 ### Query the persisted synthetic fixture
 
@@ -197,7 +194,7 @@ version, source attribution, row count, and SHA-256 digests for both files.
 Equivalent rows produce the same version and normalized bytes with the locked
 encoder. The receipt and file are a candidate for a later publication transaction.
 
-## Synthetic staging on Vercel and Neon
+### Provision a synthetic preview on Vercel and Neon
 
 The Unix function in `api/staging.rs` serves `/health` and
 `/v1/datasets/verified_storage_dataset/records`. It returns the bundled
@@ -242,11 +239,21 @@ SQLX_OFFLINE=true cargo build --locked --bin staging
 cargo test --locked -p rakyatdata-api --features staging
 ```
 
-After the approved staging deployment, check `/health`, then read
+To verify a staging deployment, check `/health`, then read
 `/v1/datasets/verified_storage_dataset/records?version=synthetic_records_v1&limit=1`.
 The staging proof uses Vercel Hobby and Neon Free without trials or paid add-ons.
 
-## DEV checks
+</details>
+
+## Contribute and verify
+
+See the [engineering blueprint](docs/system-architecture.md) for architecture
+and the [contribution guide](CONTRIBUTING.md) for development and promotion.
+Report vulnerabilities through the [security policy](SECURITY.md). RakyatData
+code is licensed under [Apache-2.0](LICENSE). Each source dataset keeps its
+own license.
+
+### Run the DEV checks
 
 Both Rust toolchain jobs verify rejected startup options and exercise the
 default catalogue and in-memory synthetic profiles over loopback. To run those
