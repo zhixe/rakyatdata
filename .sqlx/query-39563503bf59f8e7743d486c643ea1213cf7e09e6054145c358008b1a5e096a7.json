@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT state, fence, lease_owner, COALESCE(lease_until > clock_timestamp(), false) AS \"lease_valid!\"\n            FROM rakyatdata.ingestion_job\n            WHERE dataset_id = $1 AND job_id = $2\n            FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.ingestion_job",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "fence",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.ingestion_job",
+            "name": "fence"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "lease_owner",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.ingestion_job",
+            "name": "lease_owner"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "lease_valid!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "39563503bf59f8e7743d486c643ea1213cf7e09e6054145c358008b1a5e096a7"
+}

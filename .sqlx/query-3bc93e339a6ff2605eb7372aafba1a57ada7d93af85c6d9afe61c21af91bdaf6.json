@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT last_sequence\n               FROM rakyatdata.event_counter\n               WHERE singleton_id = 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "last_sequence",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.event_counter",
+            "name": "last_sequence"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3bc93e339a6ff2605eb7372aafba1a57ada7d93af85c6d9afe61c21af91bdaf6"
+}

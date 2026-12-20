@@ -1,0 +1,3 @@
+# Documentation design system
+
+Draft: Starlight candidate, compare portfolio Next.js preference and shared UI registry before approval. Navigation: start, tutorials, catalogue, API, concepts, AI, self-hosting, operations, contributing. Semantic tokens, accessible contrast, keyboard focus, responsive code blocks, light/dark and English/Malay translation status. Use generated OpenAPI, GraphQL SDL and Rustdoc; link exact revision and tests. Target 100% public symbol docs and internal inventory, zero broken links, tested examples. Explain invariants, errors, side effects and safety; avoid obvious comments. AI reference generated from approved docs; optional MCP separate scope. No fake live playground.

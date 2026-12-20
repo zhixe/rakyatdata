@@ -1,0 +1,3 @@
+# Security architecture
+
+Trust boundaries: public client/API, worker/upstream, parser/storage, metadata and operator. SSRF: allowlisted hosts, validate redirects and resolved IPs; parser abuse: byte/time/decompression limits and isolation; injection: typed allowlisted filters; resource exhaustion: query budget, concurrency and rate limits; secrets: separate identities, redaction and scanning. AI clients treat dataset text as untrusted. No arbitrary SQL or public write operations. CI dependency audit, pinned actions, SBOM and signed releases. Test each control, backup restore and incident response before promotion.

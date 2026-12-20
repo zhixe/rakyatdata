@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE rakyatdata.ingestion_run\n            SET outcome = 'lease_lost', ended_at = clock_timestamp(), error_code = 'lease_expired'\n            WHERE dataset_id = $1 AND job_id = $2 AND attempt = $3 AND outcome = 'running'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0752e86a0b2221d45113f5eb8c6e64295172c54a55885cc38d5fac6f6522f88c"
+}

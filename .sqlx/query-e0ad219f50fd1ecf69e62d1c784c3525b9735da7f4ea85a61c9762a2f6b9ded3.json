@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO rakyatdata.source_observation\n               (dataset_id, observation_id, source_id, run_id, partition_key,\n                retrieved_at, source_published_at, validator, raw_blob_sha256)\n           VALUES ($1, $2, $3, $4, $5,\n                   timestamptz 'epoch' + $6::bigint * interval '1 microsecond',\n                   CASE WHEN $7::bigint IS NULL THEN NULL\n                        ELSE timestamptz 'epoch' + $7::bigint * interval '1 microsecond' END,\n                   $8, $9)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8",
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e0ad219f50fd1ecf69e62d1c784c3525b9735da7f4ea85a61c9762a2f6b9ded3"
+}

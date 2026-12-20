@@ -1,0 +1,95 @@
+name: Rust DEV checks
+
+on:
+  pull_request:
+    branches: [develop, dev]
+  push:
+    branches: [develop, dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust ${{ matrix.toolchain }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain: ["1.100.1", "1.95.0"]
+    env:
+      CARGO_TERM_COLOR: always
+      RUSTDOCFLAGS: "-D warnings"
+      SQLX_OFFLINE: "true"
+    steps:
+      - name: Check out reviewed revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install exact Rust toolchain
+        run: |
+          rustup toolchain install "${{ matrix.toolchain }}" --profile minimal --component rustfmt --component clippy
+          rustc +${{ matrix.toolchain }} --version --verbose
+          cargo +${{ matrix.toolchain }} --version
+
+      - name: Fetch committed locked graph
+        run: cargo +${{ matrix.toolchain }} fetch --locked
+
+      - name: TLS dependency policy
+        run: |
+          set -euo pipefail
+          python3 scripts/check-tls-policy.py --self-test
+          cargo +${{ matrix.toolchain }} tree --locked --offline --workspace --all-features -e features
+          cargo +${{ matrix.toolchain }} metadata --locked --offline --all-features --format-version 1 | python3 scripts/check-tls-policy.py
+
+      - name: Formatting
+        run: cargo +${{ matrix.toolchain }} fmt --all -- --check
+
+      - name: Clippy
+        run: cargo +${{ matrix.toolchain }} clippy --locked --offline --workspace --all-targets --all-features -- -D warnings
+
+      - name: Build
+        run: cargo +${{ matrix.toolchain }} build --locked --offline --workspace --all-targets --all-features
+
+      - name: Loopback HTTP smoke test
+        run: python3 scripts/test-api-http.py target/debug/rakyatdata-api
+
+      - name: Tests
+        run: |
+          cargo +${{ matrix.toolchain }} test --locked --offline --workspace --all-features
+          cargo +${{ matrix.toolchain }} test --locked --offline --workspace --all-targets --all-features
+          cargo +${{ matrix.toolchain }} test --locked --offline -p rakyatdata-artifacts --all-features -- --include-ignored
+
+      - name: Rustdoc
+        run: cargo +${{ matrix.toolchain }} doc --locked --offline --workspace --all-features --no-deps
+
+  catalogue-db:
+    name: PostgreSQL 18 catalogue
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out reviewed revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install PostgreSQL 18 from PGDG
+        run: bash scripts/install-postgresql-ci.sh
+
+      - name: Install matching SQLx CLI
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          cargo +1.100.1 install sqlx-cli --version '=0.9.1' --locked --no-default-features --features postgres,rustls
+          cargo sqlx --version
+
+      - name: Fetch committed locked graph
+        run: cargo fetch --locked
+
+      - name: Apply migration and verify SQLx metadata and reader
+        run: bash scripts/test-catalogue-db.sh sqlx-check

@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT schema_algorithm, canonical_schema = $3::text::jsonb AS \"same!\"\n                   FROM rakyatdata.schema_version\n                   WHERE dataset_id = $1 AND schema_fingerprint = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "schema_algorithm",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.schema_version",
+            "name": "schema_algorithm"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "same!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "24f421a55eb35d34685e345b0202da3e10f0bb91c0bb3075ce5981bd2f3c922e"
+}

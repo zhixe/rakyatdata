@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE rakyatdata.current_version\n                       SET version_id = $2, generation = $3, updated_at = clock_timestamp()\n                       WHERE dataset_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f5f930176cd22fbcf850dad0a89781e209df27c33b0650cd4750c1630b349271"
+}

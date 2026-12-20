@@ -1,0 +1,89 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT version_id, schema_fingerprint, source_attribution, source_license,\n                      transform_revision, fingerprint_algorithm\n               FROM rakyatdata.dataset_version\n               WHERE dataset_id = $1 AND snapshot_fingerprint = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "version_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.dataset_version",
+            "name": "version_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "schema_fingerprint",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.dataset_version",
+            "name": "schema_fingerprint"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "source_attribution",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.dataset_version",
+            "name": "source_attribution"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "source_license",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.dataset_version",
+            "name": "source_license"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "transform_revision",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.dataset_version",
+            "name": "transform_revision"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "fingerprint_algorithm",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.dataset_version",
+            "name": "fingerprint_algorithm"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "757451f97147dc464ce9a3eb4b4e64512aff5e09d2f2bdf85d1e8efa246aec9c"
+}

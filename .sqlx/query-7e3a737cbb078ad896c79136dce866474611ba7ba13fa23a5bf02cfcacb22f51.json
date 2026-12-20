@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE rakyatdata.ingestion_job\n            SET state = 'leased', fence = fence + 1, attempt_count = attempt_count + 1, lease_owner = $3, lease_until = clock_timestamp() + $4::bigint * interval '1 microsecond'\n            WHERE dataset_id = $1 AND job_id = $2\n            RETURNING fence, attempt_count, (extract(epoch FROM lease_until) * 1000000)::bigint AS \"lease_until_micros!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "fence",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.ingestion_job",
+            "name": "fence"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "attempt_count",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "rakyatdata.ingestion_job",
+            "name": "attempt_count"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "lease_until_micros!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "7e3a737cbb078ad896c79136dce866474611ba7ba13fa23a5bf02cfcacb22f51"
+}
