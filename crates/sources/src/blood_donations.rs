@@ -21,6 +21,10 @@ const MAX_DAY: i32 = 2_932_896;
 pub struct DonationDate(i32);
 
 impl DonationDate {
+    pub(crate) fn from_days(days: i32) -> Option<Self> {
+        (MIN_DAY..=MAX_DAY).contains(&days).then_some(Self(days))
+    }
+
     /// Return the signed day offset from 1970-01-01.
     #[must_use]
     pub fn days_since_epoch(self) -> i32 {
@@ -167,6 +171,16 @@ fn check_footer(bytes: &[u8], limits: DecodeLimits) -> Result<(), DecodeError> {
     Ok(())
 }
 
+pub(crate) fn bounded_builder(
+    bytes: Bytes,
+    limits: DecodeLimits,
+) -> Result<ParquetRecordBatchReaderBuilder<Bytes>, DecodeError> {
+    check_footer(&bytes, limits)?;
+    let options = ArrowReaderOptions::new().with_skip_arrow_metadata(true);
+    ParquetRecordBatchReaderBuilder::try_new_with_options(bytes, options)
+        .map_err(|_| DecodeError::Parquet)
+}
+
 fn check_schema(schema: &Schema) -> Result<(), DecodeError> {
     let [date, blood_type, donations] = schema.fields().as_ref() else {
         return Err(DecodeError::Schema);
@@ -196,11 +210,16 @@ pub fn decode_blood_donations(
     bytes: Bytes,
     limits: DecodeLimits,
 ) -> Result<Vec<BloodDonation>, DecodeError> {
-    check_footer(&bytes, limits)?;
-    let options = ArrowReaderOptions::new().with_skip_arrow_metadata(true);
-    let builder = ParquetRecordBatchReaderBuilder::try_new_with_options(bytes, options)
-        .map_err(|_| DecodeError::Parquet)?;
+    let builder = bounded_builder(bytes, limits)?;
     check_schema(builder.schema().as_ref())?;
+    let expected_rows = bounded_row_count(&builder, limits)?;
+    decode_rows(builder, expected_rows)
+}
+
+pub(crate) fn bounded_row_count(
+    builder: &ParquetRecordBatchReaderBuilder<Bytes>,
+    limits: DecodeLimits,
+) -> Result<usize, DecodeError> {
     let metadata = builder.metadata();
     let expected_rows =
         usize::try_from(metadata.file_metadata().num_rows()).map_err(|_| DecodeError::RowCount)?;
@@ -232,7 +251,13 @@ pub fn decode_blood_donations(
     if expected_rows == 0 {
         return Err(DecodeError::Empty);
     }
+    Ok(expected_rows)
+}
 
+fn decode_rows(
+    builder: ParquetRecordBatchReaderBuilder<Bytes>,
+    expected_rows: usize,
+) -> Result<Vec<BloodDonation>, DecodeError> {
     let reader = builder
         .with_batch_size(1024)
         .build()
@@ -261,11 +286,7 @@ pub fn decode_blood_donations(
             if dates.is_null(row) || types.is_null(row) || counts.is_null(row) {
                 return Err(DecodeError::NullField);
             }
-            let day = dates.value(row);
-            if !(MIN_DAY..=MAX_DAY).contains(&day) {
-                return Err(DecodeError::InvalidDate);
-            }
-            let date = DonationDate(day);
+            let date = DonationDate::from_days(dates.value(row)).ok_or(DecodeError::InvalidDate)?;
             let label = match (utf8, utf8_view) {
                 (Some(column), _) => column.value(row),
                 (_, Some(column)) => column.value(row),

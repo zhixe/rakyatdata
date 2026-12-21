@@ -222,6 +222,7 @@ enum DownloadFormat {
 struct ListQuery {
     enabled: Option<bool>,
     agency_id: Option<String>,
+    cursor: Option<String>,
     #[serde(default = "default_page_limit")]
     limit: u16,
 }
@@ -252,6 +253,10 @@ struct PublicDataset {
     enabled: bool,
     current_version: Option<String>,
     agency_ids: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    row_count: Option<usize>,
 }
 
 impl PublicDataset {
@@ -283,6 +288,8 @@ impl PublicDataset {
             enabled: dataset.enabled,
             current_version,
             agency_ids: dataset.agency_ids,
+            title: None,
+            row_count: None,
         })
     }
 }
@@ -304,6 +311,10 @@ enum ApiError {
     NotFound,
     #[cfg(unix)]
     SnapshotConflict,
+    #[cfg(all(unix, feature = "staging"))]
+    UpstreamInvalid,
+    #[cfg(all(unix, feature = "staging"))]
+    UpstreamTimeout,
     Unavailable,
 }
 
@@ -349,6 +360,20 @@ fn problem(error: ApiError, request_id: &str) -> Response {
             "urn:rakyatdata:problem:snapshot-conflict",
             "Snapshot conflict",
             "SNAPSHOT_CONFLICT",
+        ),
+        #[cfg(all(unix, feature = "staging"))]
+        ApiError::UpstreamInvalid => (
+            StatusCode::BAD_GATEWAY,
+            "urn:rakyatdata:problem:upstream-unavailable",
+            "Upstream response unavailable",
+            "UPSTREAM_UNAVAILABLE",
+        ),
+        #[cfg(all(unix, feature = "staging"))]
+        ApiError::UpstreamTimeout => (
+            StatusCode::GATEWAY_TIMEOUT,
+            "urn:rakyatdata:problem:upstream-timeout",
+            "Upstream request timed out",
+            "UPSTREAM_TIMEOUT",
         ),
         ApiError::Unavailable => (
             StatusCode::SERVICE_UNAVAILABLE,
@@ -459,7 +484,9 @@ async fn list_datasets<R: CatalogueReader + Send>(
     let request_id = next_request_id();
     let result = match query {
         Ok(Query(query))
-            if query.valid_filters() && valid_page_query(query.limit, raw.as_deref()) =>
+            if query.cursor.is_none()
+                && query.valid_filters()
+                && valid_page_query(query.limit, raw.as_deref()) =>
         {
             list_fixture(
                 reader.as_ref(),
@@ -843,6 +870,8 @@ pub async fn serve_local() -> io::Result<()> {
     axum::serve(listener, app).await
 }
 
+#[cfg(all(unix, feature = "staging"))]
+pub use persisted::public::public_router;
 #[cfg(all(unix, feature = "staging"))]
 pub use persisted::staging::staging_router;
 

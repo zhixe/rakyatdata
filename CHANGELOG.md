@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- 2026-12-21: Forward public Data Catalogue queries to Malaysia's official
+  API and return the publisher's JSON payload and rate-limit status.
+  Advance the workspace version to `0.1.0-dev.32` (issue #134).
+
+- 2026-12-21: Add 96 complete DOSM snapshots through a bounded bulk import,
+  bringing the public release catalogue to 100 datasets and 391,039 records.
+  Serve the bundled catalogue and versioned records through the public API.
+  Advance the workspace version to `0.1.0-dev.31` (issue #133).
+
+- 2026-12-21: Add DOSM quarterly nominal GDP and annual national population
+  snapshots, with cursor pagination across the expanded public catalogue.
+  Advance the workspace version to `0.1.0-dev.30` (issue #132).
+
+- 2026-12-21: Add DOSM's monthly national CPI to the public snapshot profile,
+  preserve missing index values, and paginate the public catalogue.
+  Advance the workspace version to `0.1.0-dev.29` (issue #131).
+
+- 2026-12-21: Add an opt-in public API profile for the published national blood
+  donations snapshot, with catalogue attribution and paginated records.
+  Document public requests and the upstream dataset directory.
+  Advance the workspace version to `0.1.0-dev.28` (issue #130).
+
 - 2026-12-21: Shorten the README and remove dataset case studies and launch
   commentary. Advance the workspace version to `0.1.0-dev.27` (issue #128).
 

@@ -1,6 +1,8 @@
 //! Local Unix profile for published Parquet snapshots.
 
-mod blood_donations;
+mod national_records;
+#[cfg(feature = "staging")]
+pub(super) mod public;
 #[cfg(feature = "staging")]
 pub(super) mod staging;
 
@@ -46,6 +48,7 @@ const SYNTHETIC_DATASET: &str = "verified_storage_dataset";
 struct LocalState {
     pool: PgPool,
     store_path: PathBuf,
+    blood_donations_source: Arc<national_records::RecordSource>,
     blood_donations_reads: Arc<Semaphore>,
 }
 
@@ -115,6 +118,9 @@ pub(super) async fn serve(port: u16) -> io::Result<()> {
     println!("Listening on http://{}", listener.local_addr()?);
     let state = Arc::new(LocalState {
         pool,
+        blood_donations_source: Arc::new(national_records::RecordSource::PrivateStore(
+            store_path.clone(),
+        )),
         store_path,
         blood_donations_reads: Arc::new(Semaphore::new(2)),
     });
@@ -136,9 +142,17 @@ async fn records(
         Ok(parsed) => parsed,
         Err(error) => return problem(error, &request_id),
     };
-    if id == blood_donations::DATASET {
+    let blood_donations = national_records::Dataset::BloodDonations;
+    if id == blood_donations.id() {
         return respond(
-            blood_donations::read_page(&state, &query).await,
+            national_records::read_page(
+                blood_donations,
+                Some(&state.pool),
+                state.blood_donations_source.clone(),
+                &state.blood_donations_reads,
+                &query,
+            )
+            .await,
             &request_id,
         );
     }
