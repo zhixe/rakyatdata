@@ -1,13 +1,16 @@
 # Dataset sources
 
 Use the publisher links to access data upstream. See the [API guide](api-contracts.md)
-for the dataset served by the first public profile. The [project registry](../contracts/dataset-registry.json)
-tracks individual source entries.
+for dataset coverage and request examples. The [project registry](../contracts/dataset-registry.json)
+tracks reviewed source entries. The bundled DOSM catalogue selects full snapshots
+from the official [data.gov.my dataset index](https://data.gov.my/data-catalogue/datasets).
+Each published entry links to its dataset page.
 
 | Provider | Official source | Data | RakyatData status |
 | --- | --- | --- | --- |
 | DOSM | [OpenDOSM catalogue](https://open.dosm.gov.my/data-catalogue) | [Consumer prices](https://open.dosm.gov.my/data-catalogue/cpi_headline) | Verified snapshot for the public profile |
-| DOSM | [OpenDOSM catalogue](https://open.dosm.gov.my/data-catalogue) | [GDP](https://open.dosm.gov.my/data-catalogue/gdp_qtr_nominal), [labour](https://open.dosm.gov.my/data-catalogue/lfs_month), [population](https://open.dosm.gov.my/data-catalogue/population_malaysia) | Research candidates |
+| DOSM | [OpenDOSM catalogue](https://open.dosm.gov.my/data-catalogue) | [Quarterly nominal GDP](https://open.dosm.gov.my/data-catalogue/gdp_qtr_nominal), [national population](https://open.dosm.gov.my/data-catalogue/population_malaysia) | Verified snapshots for the public profile |
+| DOSM | [OpenDOSM catalogue](https://open.dosm.gov.my/data-catalogue) | [Monthly labour force](https://open.dosm.gov.my/data-catalogue/lfs_month) | Research candidate |
 | KPDN and DOSM | [PriceCatcher](https://data.gov.my/data-catalogue/pricecatcher) | Retail price observations with [item](https://data.gov.my/data-catalogue/lookup_item) and [premise](https://data.gov.my/data-catalogue/lookup_premise) lookups | Sample files profiled |
 | MOH and National Blood Centre | [KKMNOW catalogue](https://data.moh.gov.my/data-catalogue/blood_donations) | National blood donations | Verified snapshot in the first public profile |
 | MET Malaysia | [Weather API](https://developer.data.gov.my/realtime-api/weather) | Forecasts, weather warnings, and earthquake warnings | Sample responses profiled |

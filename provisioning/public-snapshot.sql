@@ -77,6 +77,30 @@ BEGIN
             expected_rows := 7882;
             expected_schema := '{"fields":[{"logical_type":"date","name":"date","nullable":false},{"logical_type":"string","name":"division","nullable":false},{"logical_type":"float64","name":"index","nullable":true}]}';
             expected_agencies := '{"dosm":"Department of Statistics Malaysia"}';
+        WHEN 'gdp_qtr_nominal' THEN
+            source_name := 'dosm_gdp_qtr_nominal';
+            publisher_name := 'Department of Statistics Malaysia';
+            source_page := 'https://open.dosm.gov.my/data-catalogue/gdp_qtr_nominal';
+            attribution_page := source_page;
+            source_file := 'https://storage.dosm.gov.my/gdp/gdp_qtr_nominal.parquet';
+            transform_name := 'gdp_qtr_nominal_v1';
+            artifact_key := 'bundled/gdp-records.parquet';
+            source_cadence := 'quarterly';
+            expected_rows := 136;
+            expected_schema := '{"fields":[{"logical_type":"string","name":"series","nullable":false},{"logical_type":"date","name":"date","nullable":false},{"logical_type":"float64","name":"value","nullable":false}]}';
+            expected_agencies := '{"dosm":"Department of Statistics Malaysia"}';
+        WHEN 'population_malaysia' THEN
+            source_name := 'dosm_population_malaysia';
+            publisher_name := 'Department of Statistics Malaysia';
+            source_page := 'https://open.dosm.gov.my/data-catalogue/population_malaysia';
+            attribution_page := source_page;
+            source_file := 'https://storage.dosm.gov.my/population/population_malaysia.parquet';
+            transform_name := 'population_malaysia_v1';
+            artifact_key := 'bundled/population-records.parquet';
+            source_cadence := 'annual';
+            expected_rows := 17814;
+            expected_schema := '{"fields":[{"logical_type":"date","name":"date","nullable":false},{"logical_type":"string","name":"sex","nullable":false},{"logical_type":"string","name":"age","nullable":false},{"logical_type":"string","name":"ethnicity","nullable":false},{"logical_type":"float64","name":"population","nullable":false}]}';
+            expected_agencies := '{"dosm":"Department of Statistics Malaysia"}';
         ELSE
             RAISE EXCEPTION 'unsupported public snapshot dataset: %', dataset_name;
     END CASE;
@@ -129,7 +153,10 @@ BEGIN
     ALTER TABLE rakyatdata.dataset
         DROP CONSTRAINT dataset_activation_blocked,
         ADD CONSTRAINT dataset_activation_blocked
-            CHECK (NOT enabled OR (dataset_id IN ('blood_donations', 'cpi_headline') AND verification = 'approved'));
+            CHECK (NOT enabled OR (
+                dataset_id IN ('blood_donations', 'cpi_headline', 'gdp_qtr_nominal', 'population_malaysia')
+                AND verification = 'approved'
+            ));
 
     INSERT INTO rakyatdata.agency (agency_id, name)
     SELECT key, value FROM jsonb_each_text(expected_agencies)
