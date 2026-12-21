@@ -6,6 +6,42 @@
     "description": "Planning contract only. No live service."
   },
   "paths": {
+    "/data-catalogue": {
+      "get": {
+        "operationId": "forwardDataCatalogue",
+        "summary": "Forward a live query to Malaysia's official Data Catalogue API",
+        "description": "Use id=datasets to list the official catalogue. Query options use the publisher's syntax. Responses preserve the upstream JSON and status subject to the relay's size and time limits.",
+        "externalDocs": {
+          "url": "https://developer.data.gov.my/request-query"
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string" },
+            "example": "datasets"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": { "type": "integer", "minimum": 0, "maximum": 1000, "default": 100 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Publisher's live response",
+            "content": { "application/json": { "schema": {} } }
+          },
+          "400": { "description": "Invalid relay query or publisher rejection" },
+          "429": { "description": "Publisher rate limit reached" },
+          "502": { "description": "Publisher response unavailable or over the relay size limit" },
+          "503": { "description": "Relay slots are busy or the publisher is unavailable" },
+          "504": { "description": "Publisher request timed out" },
+          "default": { "description": "Other status returned by the publisher" }
+        }
+      }
+    },
     "/v1/agencies": {
       "get": {
         "operationId": "listAgencies",
@@ -660,6 +696,14 @@
         "properties": {
           "id": {
             "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "row_count": {
+            "type": "integer",
+            "minimum": 1
           },
           "publisher": {
             "type": "string"

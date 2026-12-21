@@ -1,206 +1,99 @@
 # RakyatData
 
-**Data Negara, Untuk Rakyat.** · National data, for everyone.
+**Data Negara, Untuk Rakyat.**
 
-RakyatData is an independent open-source project that builds a versioned API for
-Malaysia's official open data. The aim is for each record to tell you who
-published it, where it came from, and which snapshot you read.
+A Rust gateway for Malaysia's official open data, with versioned snapshots.
 
-**You can run the API locally today.** The hosted Vercel and Neon preview
-requires sign-in and serves one synthetic dataset. A public API is still
-pending. For official data, visit the publishers in the
-[dataset registry](contracts/dataset-registry.json).
+## Query the official catalogue
 
-[Run your first query](#run-your-first-query) ·
-[Look up a route](#endpoint-reference) ·
-[Find the original data](#find-the-original-data) ·
-[Maintainer setup](#maintainer-setup)
-
-## Run your first query
-
-Install [Rust with rustup](https://rustup.rs/) and Git. The repository pins
-the Rust toolchain in [rust-toolchain.toml](rust-toolchain.toml). If you
-already have the `dev` checkout, start in that directory.
+Set `BASE_URL` to your RakyatData deployment. Discover official dataset IDs,
+then use an ID in a record query.
 
 ```sh
-git clone --branch dev https://github.com/zhixe/rakyatdata.git
+curl -fsS "$BASE_URL/data-catalogue?id=datasets&limit=400"
+curl -fsS "$BASE_URL/data-catalogue?id=fuelprice&limit=5"
+```
+
+The gateway forwards these queries to Malaysia's official API. For filters,
+sorting, and rate limits, see the [API guide](docs/api-contracts.md).
+
+## Quickstart
+
+Install [Rust with rustup](https://rustup.rs/), then start the API with its
+built-in test dataset.
+
+```sh
+git clone https://github.com/zhixe/rakyatdata.git
 cd rakyatdata
 cargo run --locked -p rakyatdata-api -- --synthetic-records
 ```
 
-Keep the server running. In a second terminal, run these commands. In Windows
-PowerShell, use `curl.exe` in place of `curl`.
+In a second terminal, query the catalogue, read a pinned snapshot, or save it
+as CSV. In Windows PowerShell, use `curl.exe`.
 
 ```sh
-curl http://127.0.0.1:3000/health
-curl 'http://127.0.0.1:3000/v1/datasets?enabled=true'
-curl 'http://127.0.0.1:3000/v1/datasets/synthetic_catalogue/records?version=synthetic_records_v1&limit=1'
-```
-
-Health returns `{"status":"ok"}`. The catalogue lists `synthetic_catalogue`
-as enabled. The records response includes this row and its provenance.
-
-```json
-{"id":"fixture_a","title_en":"Synthetic A"}
-```
-
-Download the same version as a CSV. The `-L` flag follows the redirect to the
-exact export revision.
-
-```sh
+curl http://127.0.0.1:3000/v1/datasets
+curl 'http://127.0.0.1:3000/v1/datasets/synthetic_catalogue/records?version=synthetic_records_v1'
 curl -L 'http://127.0.0.1:3000/v1/datasets/synthetic_catalogue/download?version=synthetic_records_v1&format=csv' -o synthetic.csv
 ```
 
-Omit `--synthetic-records` to run the default catalogue with a disabled
-fixture. It still shows dataset metadata, and data routes return
-`403 DATASET_DISABLED`. Use `-- --port 3001 --synthetic-records` if port 3000
-is busy. The server binds to `127.0.0.1`.
+The API listens on `127.0.0.1:3000`. Use `--port 3001` after
+`--synthetic-records` to use a different port.
 
-## Endpoint reference
+## Local API
 
-These `GET` routes are registered by the local catalogue and in-memory
-synthetic profiles. Path values in braces are required. Query parameters are
-optional unless marked **required**.
+All routes use `GET`. Values in braces are required path parameters.
 
-| Path | Query parameters | What you get |
-| --- | --- | --- |
-| `/health` | None | Process liveness |
-| `/v1/agencies` | `limit` | Agency IDs and names |
-| `/v1/datasets` | `limit`, `agency_id`, `enabled` | Datasets filtered by exact agency ID or by enabled status (`true` or `false`) |
-| `/v1/datasets/{id}` | None | Dataset metadata and source URL |
-| `/v1/datasets/{id}/freshness` | None | Freshness status and timestamps |
-| `/v1/datasets/{id}/versions` | `limit` | Available snapshot versions |
-| `/v1/datasets/{id}/schema` | `version` | Fields, types, and schema fingerprint |
-| `/v1/datasets/{id}/manifest` | `version` **required** | Snapshot identity and provenance |
-| `/v1/datasets/{id}/quality` | `version` | Error response until quality reports are implemented |
-| `/v1/datasets/{id}/records` | `version`, `limit` | Rows and source metadata |
-| `/v1/datasets/{id}/exports` | `version` **required** | Export revision, byte length, and SHA-256 |
-| `/v1/datasets/{id}/exports/{revision}` | None | Bytes for that export revision |
-| `/v1/datasets/{id}/download` | `version`, `format` | Redirect to the export revision. Use `format=csv` for the synthetic snapshot. |
+| Path | Query parameters |
+| --- | --- |
+| `/health` | None |
+| `/v1/agencies` | `limit` |
+| `/v1/datasets` | `limit`, `agency_id`, `enabled` |
+| `/v1/datasets/{id}` | None |
+| `/v1/datasets/{id}/freshness` | None |
+| `/v1/datasets/{id}/versions` | `limit` |
+| `/v1/datasets/{id}/schema` | `version` |
+| `/v1/datasets/{id}/manifest` | `version` (required) |
+| `/v1/datasets/{id}/quality` | `version`. The local test dataset returns `503` when enabled. |
+| `/v1/datasets/{id}/records` | `version`, `limit` |
+| `/v1/datasets/{id}/exports` | `version` (required) |
+| `/v1/datasets/{id}/exports/{revision}` | None |
+| `/v1/datasets/{id}/download` | `version`, `format`. Use `format=csv` for the test dataset. |
 
-`limit` defaults to 100 and accepts 1 through 1000. Where supported, omit
-`version` for the current snapshot. The in-memory fixture has one page and
-returns `next_cursor: null`. This profile rejects `cursor`, `filters`, and
-`sort` on records requests. Send `If-None-Match` on versions, schema, manifest,
-or export revision reads to revalidate a stored response.
+`limit` accepts 1–1000 and defaults to 100. Omit an optional `version` to read
+the current snapshot. Use `If-None-Match` with the ETag from a version list,
+schema, manifest, or export revision. See the
+[OpenAPI contract](contracts/openapi.yaml) for the wider API specification.
 
-The hosted preview serves `/health` and
-`/v1/datasets/verified_storage_dataset/records`. The records route accepts
-optional `version` and `limit`. Use `synthetic_records_v1` to pin the read.
-Open the preview URL provided to you and sign in to Vercel. Requests for live
-dataset records return `404`.
+## Data sources
 
-The Unix persisted profile also exposes health and records. National blood
-donations pagination was verified locally in disposable PostgreSQL. Use the
-returned `next_cursor` unchanged to read the next page. Public prices,
-GraphQL, and WebSocket events are still proposals. See the
-[draft OpenAPI contract](contracts/openapi.yaml),
-[GraphQL schema](contracts/schema.graphql), and
-[WebSocket contract](contracts/asyncapi.yaml) for the planned interfaces.
+Look up a dataset ID in the [registry](contracts/dataset-registry.json).
+`source` is the publisher's page and `access` is the download URL or upstream
+API. The registry also lists the publisher and license.
 
-## Find the original data
+To cite records, keep `metadata.source`, `metadata.publisher`,
+`metadata.license`, and `metadata.version_id` with your results.
 
-Start with the [dataset registry](contracts/dataset-registry.json).
-`source` links to the publisher's catalogue page. `access` points to the
-upstream download or API. Check `publisher`, `license`, and `enabled` before
-using a listed dataset.
+See the [API guide](docs/api-contracts.md) for public requests and pagination,
+and the [source directory](docs/source-registry.md) for publisher links.
 
-| Dataset | Where the data originates | RakyatData status |
-| --- | --- | --- |
-| National blood donations | [Ministry of Health Malaysia and National Blood Centre](https://data.moh.gov.my/data-catalogue/blood_donations) | A December 2026 snapshot with 38,280 rows passed local API readback. Hosted access is pending. |
-| PriceCatcher | [KPDN and DOSM price observations](https://data.gov.my/data-catalogue/pricecatcher) | Historical files and lookups have been profiled. API access is pending. |
-| Weather forecasts and warnings | [MET Malaysia weather API](https://developer.data.gov.my/realtime-api/weather.en) | Sample responses have been profiled. API access is pending. |
+## Development
 
-In a records response, look for `metadata.source`, `metadata.publisher`,
-`metadata.license`, and `metadata.version_id`. Keep those fields with your
-results so someone else can find the same source and snapshot. The synthetic
-fixture points to `example.invalid`.
+See the [contribution guide](CONTRIBUTING.md) and
+[workspace setup](docs/dev-workspace.md). Report security issues as described
+in the [security policy](SECURITY.md).
 
-## Maintainer setup
+```sh
+cargo build --locked -p rakyatdata-api
+python scripts/test-api-http.py target/debug/rakyatdata-api
+```
+
+On Windows, use `target/debug/rakyatdata-api.exe`. See the
+[PostgreSQL integration checks](docs/publication-transaction-dev.md) to test
+the Unix persisted profile.
 
 <details>
-<summary>Persisted PostgreSQL, offline imports, and staging provisioning</summary>
-
-### Query the persisted synthetic fixture
-
-On Unix, the separate persisted profile reads the published
-`verified_storage_dataset` using a PostgreSQL Unix socket and a private artifact
-directory. Its API exposes `/health` and
-`/v1/datasets/verified_storage_dataset/records`. The existing synthetic profile
-provides catalogue, schema, manifest, and export routes.
-
-Set `RAKYATDATA_DB_SOCKET` to the absolute Unix socket directory,
-`RAKYATDATA_DB_NAME` to the database name, `RAKYATDATA_DB_USER` to a login
-with both the catalogue and snapshot read capabilities, and
-`RAKYATDATA_ARTIFACT_DIR` to the absolute private store directory. The profile
-expects a previously published synthetic snapshot with one artifact and one
-record, with UTF-8 `id` and `title_en` fields. Start it with:
-
-```sh
-cargo run --locked -p rakyatdata-api -- --port 3002 --persisted-records
-curl 'http://127.0.0.1:3002/v1/datasets/verified_storage_dataset/records'
-```
-
-The socket and artifact directory must be accessible to the process. The
-disposable PostgreSQL test harness creates and publishes its own fixture.
-
-The persisted profile also serves a committed national blood donations snapshot
-when its catalogue row is enabled in the disposable database and its normalized
-artifact is in the configured store. The application registry keeps the source
-disabled by default. For an enabled fixture, read a page over loopback:
-
-```sh
-curl 'http://127.0.0.1:3002/v1/datasets/blood_donations/records?limit=100'
-```
-
-Records contain `date`, `blood_type`, and `donations`, sorted by date and group.
-The default limit is 100 and the maximum is 1000. Send the returned `next_cursor`
-unchanged to continue. An optional `version` pins the read to the current
-committed version. A cursor for a different version receives `409`. Restart the
-read to select the new version. The response carries source and license
-attribution. National counts reflect participating reporting sites, as described
-in the [government data registry](docs/government-data-registry.md).
-
-### Validate an official dataset file locally
-
-Download the national Parquet file from the [Ministry of Health catalogue](https://data.moh.gov.my/data-catalogue/blood_donations)
-and pass the local file to the offline validator:
-
-```sh
-cargo run --locked -p rakyatdata-sources --bin validate-blood-donations -- path/to/blood_donations.parquet
-```
-
-The command reports the row count, date range, and blood groups after checking
-the complete file. It accepts up to 8 MiB of input, a 1 MiB Parquet footer,
-32 MiB of declared uncompressed data, 256 row groups, and 200,000 rows. Use it
-with trusted local inputs. The published data covers the collection sites in
-the ministry's reporting system. See the
-[government data registry](docs/government-data-registry.md) for attribution
-and source coverage.
-
-### Prepare a versioned snapshot locally
-
-Use the same trusted source file to create a normalized Parquet file and print
-its snapshot receipt as JSON:
-
-```sh
-cargo run --locked -p rakyatdata-sources --bin prepare-blood-donations -- path/to/blood_donations.parquet path/to/normalized.parquet
-```
-
-Choose a new output filename in an existing directory on a filesystem that
-supports hard links. The command sorts the validated rows by date and blood
-group, then installs the completed file. The receipt includes the logical
-version, source attribution, row count, and SHA-256 digests for both files.
-Equivalent rows produce the same version and normalized bytes with the locked
-encoder. The receipt and file are a candidate for a later publication transaction.
-
-### Provision a synthetic preview on Vercel and Neon
-
-The Unix function in `api/staging.rs` serves `/health` and
-`/v1/datasets/verified_storage_dataset/records`. It returns the bundled
-synthetic row only after the restricted reader resolves a matching committed
-artifact receipt. The records endpoint accepts the existing `version` and
-`limit` parameters. Its single page has a null next cursor.
+<summary>Staging database setup</summary>
 
 Provision a dedicated `rakyatdata_staging` database on Neon Free and a personal,
 non-commercial Vercel Hobby project only after owner approval. Apply the
@@ -239,37 +132,9 @@ SQLX_OFFLINE=true cargo build --locked --bin staging
 cargo test --locked -p rakyatdata-api --features staging
 ```
 
-To verify a staging deployment, check `/health`, then read
-`/v1/datasets/verified_storage_dataset/records?version=synthetic_records_v1&limit=1`.
-The staging proof uses Vercel Hobby and Neon Free without trials or paid add-ons.
+The protected preview serves `/health` and
+`/v1/datasets/verified_storage_dataset/records`.
 
 </details>
 
-## Contribute and verify
-
-See the [engineering blueprint](docs/system-architecture.md) for architecture
-and the [contribution guide](CONTRIBUTING.md) for development and promotion.
-Report vulnerabilities through the [security policy](SECURITY.md). RakyatData
-code is licensed under [Apache-2.0](LICENSE). Each source dataset keeps its
-own license.
-
-### Run the DEV checks
-
-Both Rust toolchain jobs verify rejected startup options and exercise the
-default catalogue and in-memory synthetic profiles over loopback. To run those
-checks from the RakyatData repository root:
-
-```sh
-cargo build --locked -p rakyatdata-api
-python scripts/test-api-http.py target/debug/rakyatdata-api
-```
-
-On Windows, use `target/debug/rakyatdata-api.exe`. The smoke check chooses a free
-loopback port and stops the server when it finishes.
-
-The PostgreSQL 18 CI job exercises the Unix persisted profile. To run the same
-check on Unix with PostgreSQL 18 and the matching SQLx CLI installed, use
-`bash scripts/test-catalogue-db.sh sqlx-check`. The harness starts a disposable
-database and publishes the synthetic fixture before testing the API over loopback.
-
-Install the toolchain specified in `rust-toolchain.toml` using rustup. From the workspace root, run `cargo fmt --all -- --check`, `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings`, `cargo test --locked --workspace --all-features`, and `cargo doc --locked --workspace --no-deps`. See [workspace acceptance](docs/dev-workspace.md) for CI and the TLS policy. No live services or source credentials are required.
+The code is licensed under [Apache-2.0](LICENSE). Datasets retain their own licenses.
