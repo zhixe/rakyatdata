@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 2026-12-21: Shorten the README and remove dataset case studies and launch
+  commentary. Advance the workspace version to `0.1.0-dev.27` (issue #128).
+
 - 2026-12-20: Add a tested README quickstart, endpoint reference, and guide to
   finding original dataset sources. Document the protected staging preview.
   Advance the workspace version to `0.1.0-dev.26` (issue #123).
