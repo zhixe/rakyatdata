@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 2026-12-21: Add DOSM quarterly nominal GDP and annual national population
+  snapshots, with cursor pagination across the expanded public catalogue.
+  Advance the workspace version to `0.1.0-dev.30` (issue #132).
+
 - 2026-12-21: Add DOSM's monthly national CPI to the public snapshot profile,
   preserve missing index values, and paginate the public catalogue.
   Advance the workspace version to `0.1.0-dev.29` (issue #131).

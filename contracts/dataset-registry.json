@@ -61,6 +61,30 @@
       "verification": "live_verified"
     },
     {
+      "id": "gdp_qtr_nominal",
+      "publisher": "DOSM",
+      "source": "https://open.dosm.gov.my/data-catalogue/gdp_qtr_nominal",
+      "access": "https://storage.dosm.gov.my/gdp/gdp_qtr_nominal.parquet",
+      "license": "CC-BY-4.0",
+      "cadence": "quarterly",
+      "priority": "P0",
+      "enabled": false,
+      "evidence_date": "2026-12-21",
+      "verification": "live_verified"
+    },
+    {
+      "id": "population_malaysia",
+      "publisher": "DOSM",
+      "source": "https://open.dosm.gov.my/data-catalogue/population_malaysia",
+      "access": "https://storage.dosm.gov.my/population/population_malaysia.parquet",
+      "license": "CC-BY-4.0",
+      "cadence": "annual",
+      "priority": "P0",
+      "enabled": false,
+      "evidence_date": "2026-12-21",
+      "verification": "live_verified"
+    },
+    {
       "id": "blood_donations",
       "publisher": "MOH/PDN",
       "source": "https://data.gov.my/data-catalogue/blood_donations",

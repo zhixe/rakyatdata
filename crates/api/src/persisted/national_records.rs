@@ -14,6 +14,8 @@ use rakyatdata_metadata::{PgCatalogueReader, PgSnapshotReader};
 use rakyatdata_sources::blood_donations::{BloodDonation, DecodeLimits, decode_blood_donations};
 #[cfg(feature = "staging")]
 use rakyatdata_sources::cpi::{CpiRow, decode_cpi};
+#[cfg(feature = "staging")]
+use rakyatdata_sources::dosm::{GdpRow, PopulationRow, decode_gdp, decode_population};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
@@ -30,6 +32,10 @@ pub(super) enum Dataset {
     BloodDonations,
     #[cfg(feature = "staging")]
     CpiHeadline,
+    #[cfg(feature = "staging")]
+    GdpQuarterlyNominal,
+    #[cfg(feature = "staging")]
+    PopulationMalaysia,
 }
 
 impl Dataset {
@@ -38,6 +44,10 @@ impl Dataset {
             Self::BloodDonations => "blood_donations",
             #[cfg(feature = "staging")]
             Self::CpiHeadline => "cpi_headline",
+            #[cfg(feature = "staging")]
+            Self::GdpQuarterlyNominal => "gdp_qtr_nominal",
+            #[cfg(feature = "staging")]
+            Self::PopulationMalaysia => "population_malaysia",
         }
     }
 
@@ -46,6 +56,12 @@ impl Dataset {
             Self::BloodDonations => "https://data.gov.my/data-catalogue/blood_donations",
             #[cfg(feature = "staging")]
             Self::CpiHeadline => "https://open.dosm.gov.my/data-catalogue/cpi_headline",
+            #[cfg(feature = "staging")]
+            Self::GdpQuarterlyNominal => "https://open.dosm.gov.my/data-catalogue/gdp_qtr_nominal",
+            #[cfg(feature = "staging")]
+            Self::PopulationMalaysia => {
+                "https://open.dosm.gov.my/data-catalogue/population_malaysia"
+            }
         }
     }
 
@@ -53,7 +69,9 @@ impl Dataset {
         match self {
             Self::BloodDonations => "Ministry of Health Malaysia and National Blood Centre",
             #[cfg(feature = "staging")]
-            Self::CpiHeadline => "Department of Statistics Malaysia",
+            Self::CpiHeadline | Self::GdpQuarterlyNominal | Self::PopulationMalaysia => {
+                "Department of Statistics Malaysia"
+            }
         }
     }
 }
@@ -112,12 +130,30 @@ enum Record {
         division: &'static str,
         index: Option<f64>,
     },
+    #[cfg(feature = "staging")]
+    GdpQuarterlyNominal {
+        series: &'static str,
+        date: String,
+        value: f64,
+    },
+    #[cfg(feature = "staging")]
+    PopulationMalaysia {
+        date: String,
+        sex: &'static str,
+        age: &'static str,
+        ethnicity: &'static str,
+        population: f64,
+    },
 }
 
 pub(super) enum VerifiedRows {
     BloodDonations(Vec<BloodDonation>),
     #[cfg(feature = "staging")]
     CpiHeadline(Vec<CpiRow>),
+    #[cfg(feature = "staging")]
+    GdpQuarterlyNominal(Vec<GdpRow>),
+    #[cfg(feature = "staging")]
+    PopulationMalaysia(Vec<PopulationRow>),
 }
 
 impl VerifiedRows {
@@ -126,6 +162,10 @@ impl VerifiedRows {
             Self::BloodDonations(rows) => rows.len(),
             #[cfg(feature = "staging")]
             Self::CpiHeadline(rows) => rows.len(),
+            #[cfg(feature = "staging")]
+            Self::GdpQuarterlyNominal(rows) => rows.len(),
+            #[cfg(feature = "staging")]
+            Self::PopulationMalaysia(rows) => rows.len(),
         }
     }
 
@@ -146,6 +186,26 @@ impl VerifiedRows {
                     date: row.date.to_string(),
                     division: row.division.as_str(),
                     index: row.index,
+                })
+                .collect(),
+            #[cfg(feature = "staging")]
+            Self::GdpQuarterlyNominal(rows) => rows[range]
+                .iter()
+                .map(|row| Record::GdpQuarterlyNominal {
+                    series: row.series,
+                    date: row.date.to_string(),
+                    value: row.value,
+                })
+                .collect(),
+            #[cfg(feature = "staging")]
+            Self::PopulationMalaysia(rows) => rows[range]
+                .iter()
+                .map(|row| Record::PopulationMalaysia {
+                    date: row.date.to_string(),
+                    sex: row.sex,
+                    age: row.age,
+                    ethnicity: row.ethnicity,
+                    population: row.population,
                 })
                 .collect(),
         }
@@ -348,6 +408,19 @@ fn decode_rows(
             let rows = decode_cpi(bytes, DECODE_LIMITS).map_err(|_| ApiError::Unavailable)?;
             verify_order(&rows, |row| (row.date, row.division.as_str()))?;
             VerifiedRows::CpiHeadline(rows)
+        }
+        #[cfg(feature = "staging")]
+        Dataset::GdpQuarterlyNominal => {
+            let rows = decode_gdp(bytes, DECODE_LIMITS).map_err(|_| ApiError::Unavailable)?;
+            verify_order(&rows, |row| (row.date, row.series))?;
+            VerifiedRows::GdpQuarterlyNominal(rows)
+        }
+        #[cfg(feature = "staging")]
+        Dataset::PopulationMalaysia => {
+            let rows =
+                decode_population(bytes, DECODE_LIMITS).map_err(|_| ApiError::Unavailable)?;
+            verify_order(&rows, |row| (row.date, row.sex, row.age, row.ethnicity))?;
+            VerifiedRows::PopulationMalaysia(rows)
         }
     };
     if rows.len() != row_count {

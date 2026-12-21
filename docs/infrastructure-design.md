@@ -12,10 +12,9 @@ snapshot bootstrap and reader grants in the dedicated database. Follow the
 [publication procedure](publication-transaction-dev.md).
 
 In a clean checkout of the approved revision, place the verified normalized
-artifacts at `api/_data/public-records.parquet` and `api/_data/cpi-records.parquet`
-for their respective approved datasets. The build packages them inside the
-function. Recheck each hash and size against its approved receipt
-and inspect the build output before deployment.
+artifacts at the paths in the publication procedure. The build packages
+them inside the function. Recheck each hash and size against its approved
+receipt and inspect the build output before deployment.
 
 Set `RAKYATDATA_PUBLIC_ENABLED=1` and `RAKYATDATA_PUBLIC_DATABASE_URL` only in
 the dedicated project's Production environment. Enable Vercel's system

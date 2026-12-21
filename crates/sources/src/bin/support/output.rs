@@ -1,10 +1,46 @@
 use std::{
+    env,
     fs::{self, OpenOptions},
     io::{self, Write},
     path::{Path, PathBuf},
-    process,
+    process::{self, ExitCode},
     time::{SystemTime, UNIX_EPOCH},
 };
+
+use bytes::Bytes;
+use rakyatdata_sources::{
+    blood_donations::DecodeLimits, blood_donations_snapshot::PreparedSnapshot,
+};
+
+use super::support::{LIMITS, read_file};
+
+pub(super) fn run<E: std::error::Error + 'static>(
+    command: &str,
+    label: &str,
+    prepare: impl FnOnce(Bytes, DecodeLimits) -> Result<PreparedSnapshot, E>,
+) -> ExitCode {
+    let result = (|| -> Result<String, Box<dyn std::error::Error>> {
+        let mut args = env::args_os().skip(1);
+        let (Some(input), Some(output), None) = (args.next(), args.next(), args.next()) else {
+            return Err(format!("usage: {command} <input.parquet> <new-output.parquet>").into());
+        };
+        let candidate = prepare(read_file(Path::new(&input))?, LIMITS)?;
+        let receipt =
+            serde_json::to_string(&candidate.receipt).map_err(|_| "could not encode receipt")?;
+        write_new_output(Path::new(&output), &candidate.normalized_parquet)?;
+        Ok(receipt)
+    })();
+    match result {
+        Ok(receipt) => {
+            println!("{receipt}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("{label} snapshot preparation: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
 
 struct StagedFile(PathBuf);
 
@@ -14,7 +50,7 @@ impl Drop for StagedFile {
     }
 }
 
-pub(super) fn write_new_output(path: &Path, bytes: &[u8]) -> Result<(), &'static str> {
+fn write_new_output(path: &Path, bytes: &[u8]) -> Result<(), &'static str> {
     let directory = path.parent().ok_or("invalid output path")?;
     let unique = SystemTime::now()
         .duration_since(UNIX_EPOCH)

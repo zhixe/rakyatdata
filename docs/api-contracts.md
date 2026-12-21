@@ -13,8 +13,9 @@ curl -fsS "$BASE_URL/health"
 curl -fsS "$BASE_URL/v1/datasets?enabled=true"
 ```
 
-Copy the dataset `id` from the catalogue. The detail response includes its
-`current_version`, publisher, source URL, and license.
+Add `agency_id=dosm` to the catalogue request to find datasets published
+by DOSM. Copy the dataset `id` from the catalogue. The detail response
+includes its `current_version`, publisher, source URL, and license.
 
 ```sh
 DATASET_ID='cpi_headline'
@@ -84,8 +85,22 @@ The DOSM national CPI snapshot (`cpi_headline`) contains **7,882 rows**
 from January 1980 through November 2026. Each row has a month-start `date`,
 a `division` code (`01` through `13` or `overall`), and an `index` on the
 2010 = 100 scale. The `index` is `null` for 1,464 observations that DOSM
-publishes without a value. Use `agency_id=dosm` to find this dataset in the
-catalogue. [OpenDOSM CPI catalogue and license](https://open.dosm.gov.my/data-catalogue/cpi_headline)
+publishes without a value.
+[OpenDOSM CPI catalogue and license](https://open.dosm.gov.my/data-catalogue/cpi_headline)
+
+The quarterly nominal GDP snapshot (`gdp_qtr_nominal`) contains **136 rows**
+from Q1 2015 through Q3 2026. The `date` is the first day of the quarter.
+The `value` is in RM millions for `series=abs` and in percent for
+`growth_yoy` and `growth_qoq`. Growth values can be negative.
+[OpenDOSM GDP catalogue and license](https://open.dosm.gov.my/data-catalogue/gdp_qtr_nominal)
+
+The national population snapshot (`population_malaysia`) contains **17,814
+rows** from 1970 through 2026. The `date` identifies the year, and
+`population` is in thousands of people. The `sex`, `age`, and `ethnicity`
+fields include total categories and historically changing breakdowns. For
+the national total, use rows with `sex=both`, `age=overall`, and
+`ethnicity=overall` from the returned records.
+[OpenDOSM population catalogue and license](https://open.dosm.gov.my/data-catalogue/population_malaysia)
 
 The catalogue lists the datasets served by each deployment. For more
 upstream datasets, see the [source directory](source-registry.md).

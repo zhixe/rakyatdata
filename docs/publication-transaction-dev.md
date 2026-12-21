@@ -84,8 +84,8 @@ registry and application migrations.
 After owner approval, apply both repository migrations to the dedicated
 `rakyatdata_public` database as its owner over a verified direct connection.
 The migrations keep ingestion activation blocked. The separate bootstrap
-transaction permits only the approved national blood donations and national
-CPI datasets. Run the corresponding script for each reviewed receipt. It
+transaction permits the four approved datasets listed below. Run the
+corresponding script for each reviewed receipt. It
 installs generation 1, accepts an exact repeat, and rejects a different current
 version or conflicting immutable metadata.
 
@@ -96,12 +96,13 @@ JSON receipt.
 | --- | --- | --- | --- |
 | `blood_donations` | `prepare-blood-donations` | `api/_data/public-records.parquet` | `provisioning/public-blood-donations.sql` |
 | `cpi_headline` | `prepare-cpi` | `api/_data/cpi-records.parquet` | `provisioning/public-cpi.sql` |
+| `gdp_qtr_nominal` | `prepare-gdp` | `api/_data/gdp-records.parquet` | `provisioning/public-gdp.sql` |
+| `population_malaysia` | `prepare-population` | `api/_data/population-records.parquet` | `provisioning/public-population.sql` |
 
 Independently compare the raw file and normalized output with the approved
 SHA-256 digests before running the bootstrap. The normalized file size must
-match the receipt. Keep
-the raw file and receipt in the private evidence store. The receipt does not
-replace file verification.
+match the receipt. Keep the raw file and receipt in the private evidence
+store.
 
 With the owner connection supplied through the PostgreSQL client environment
 and the approved values supplied from the reviewed evidence, run:

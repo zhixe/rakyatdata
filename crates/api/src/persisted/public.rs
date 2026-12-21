@@ -30,14 +30,22 @@ use crate::{
 
 const DATABASE: &str = "rakyatdata_public";
 const READER: &str = "public_snapshot_reader";
-const ARTIFACT_PATH: &str = "api/_data/public-records.parquet";
-const CPI_ARTIFACT_PATH: &str = "api/_data/cpi-records.parquet";
-const DATASETS: [Dataset; 2] = [Dataset::BloodDonations, Dataset::CpiHeadline];
+const DATASETS: [(Dataset, &str); 4] = [
+    (Dataset::BloodDonations, "api/_data/public-records.parquet"),
+    (Dataset::CpiHeadline, "api/_data/cpi-records.parquet"),
+    (
+        Dataset::GdpQuarterlyNominal,
+        "api/_data/gdp-records.parquet",
+    ),
+    (
+        Dataset::PopulationMalaysia,
+        "api/_data/population-records.parquet",
+    ),
+];
 
 struct PublicState {
     database: Option<PgPool>,
-    blood_donations: Arc<RecordSource>,
-    cpi: Arc<RecordSource>,
+    artifacts: [Arc<RecordSource>; DATASETS.len()],
     reads: Arc<Semaphore>,
 }
 
@@ -47,19 +55,17 @@ pub fn public_router(database_url: Option<&str>) -> Router {
     let database = database_url
         .and_then(|url| neon_reader_options(url, DATABASE, READER))
         .map(read_pool);
-    router(database, ARTIFACT_PATH.into(), CPI_ARTIFACT_PATH.into())
+    router(database, DATASETS.map(|(_, path)| path.into()))
 }
 
-fn router(database: Option<PgPool>, blood_path: PathBuf, cpi_path: PathBuf) -> Router {
+fn router(database: Option<PgPool>, paths: [PathBuf; DATASETS.len()]) -> Router {
     let state = Arc::new(PublicState {
         database,
-        blood_donations: Arc::new(RecordSource::Deployment {
-            path: blood_path,
-            verified: OnceLock::new(),
-        }),
-        cpi: Arc::new(RecordSource::Deployment {
-            path: cpi_path,
-            verified: OnceLock::new(),
+        artifacts: paths.map(|path| {
+            Arc::new(RecordSource::Deployment {
+                path,
+                verified: OnceLock::new(),
+            })
         }),
         reads: Arc::new(Semaphore::new(2)),
     });
@@ -72,11 +78,13 @@ fn router(database: Option<PgPool>, blood_path: PathBuf, cpi_path: PathBuf) -> R
         .with_state(state)
 }
 
-fn check_id(id: &str) -> Result<Dataset, ApiError> {
+fn check_id(id: &str) -> Result<(usize, Dataset), ApiError> {
     DatasetId::new(id).map_err(|_| ApiError::InvalidRequest("Invalid dataset identifier"))?;
     DATASETS
         .into_iter()
-        .find(|dataset| dataset.id() == id)
+        .map(|(dataset, _)| dataset)
+        .enumerate()
+        .find(|(_, dataset)| dataset.id() == id)
         .ok_or(ApiError::NotFound)
 }
 
@@ -120,7 +128,7 @@ async fn list_catalogue(
 ) -> Result<Vec<PublicDataset>, ApiError> {
     let pool = pool.ok_or(ApiError::Unavailable)?;
     let mut data = Vec::new();
-    for kind in DATASETS {
+    for (kind, _) in DATASETS {
         match catalogue(pool, kind).await {
             Ok(dataset) if query.matches(&dataset) => data.push(dataset),
             Ok(_) | Err(ApiError::NotFound) => {}
@@ -128,6 +136,19 @@ async fn list_catalogue(
         }
     }
     Ok(data)
+}
+
+fn catalogue_cursor(value: &str) -> Option<(&str, usize)> {
+    let (digest, offset) = match value.split_once('.') {
+        Some((digest, offset))
+            if !offset.starts_with('0') && offset.bytes().all(|byte| byte.is_ascii_digit()) =>
+        {
+            (digest, offset.parse().ok()?)
+        }
+        None => (value, 1),
+        _ => return None,
+    };
+    (is_version_digest(digest) && (1..DATASETS.len()).contains(&offset)).then_some((digest, offset))
 }
 
 fn list_page<'a>(
@@ -146,17 +167,21 @@ fn list_page<'a>(
 
     let identity = serde_json::to_vec(&(&query.agency_id, query.enabled, &data))
         .map_err(|_| ApiError::Unavailable)?;
-    let cursor = crate::representation::sha256(&identity);
-    let next_cursor = if let Some(supplied) = &query.cursor {
-        if data.len() != DATASETS.len() || supplied != &cursor {
+    let digest = crate::representation::sha256(&identity);
+    let start = if let Some(supplied) = &query.cursor {
+        let (supplied_digest, offset) = catalogue_cursor(supplied)
+            .ok_or(ApiError::InvalidRequest("Invalid catalogue query"))?;
+        if supplied_digest != digest || offset >= data.len() {
             return Err(ApiError::SnapshotConflict);
         }
-        data.remove(0);
-        None
+        offset
     } else {
-        data.truncate(usize::from(query.limit));
-        Some(cursor)
+        0
     };
+    let end = (start + usize::from(query.limit)).min(data.len());
+    let next_cursor = (end < data.len()).then(|| format!("{digest}.{end}"));
+    data.truncate(end);
+    drop(data.drain(..start));
     Ok(ListEnvelope {
         data,
         next_cursor,
@@ -173,7 +198,10 @@ async fn list(
     let query = match query {
         Ok(Query(query))
             if query.valid_filters()
-                && query.cursor.as_deref().is_none_or(is_version_digest)
+                && query
+                    .cursor
+                    .as_deref()
+                    .is_none_or(|value| catalogue_cursor(value).is_some())
                 && valid_page_query(query.limit, raw.as_deref()) =>
         {
             query
@@ -201,7 +229,7 @@ async fn detail(
         .and_then(|Path(id)| check_id(&id));
     let result = match (scope, &state.database) {
         (Err(error), _) => Err(error),
-        (Ok(kind), Some(pool)) => catalogue(pool, kind).await,
+        (Ok((_, kind)), Some(pool)) => catalogue(pool, kind).await,
         (Ok(_), None) => Err(ApiError::Unavailable),
     };
     respond(
@@ -222,15 +250,11 @@ async fn records(
     let request_id = next_request_id();
     let query = parse_records(path, raw, query).and_then(|(id, query)| Ok((check_id(&id)?, query)));
     let result = match query {
-        Ok((kind, query)) => {
-            let source = match kind {
-                Dataset::BloodDonations => &state.blood_donations,
-                Dataset::CpiHeadline => &state.cpi,
-            };
+        Ok(((index, kind), query)) => {
             national_records::read_page(
                 kind,
                 state.database.as_ref(),
-                source.clone(),
+                state.artifacts[index].clone(),
                 &state.reads,
                 &query,
             )
@@ -254,6 +278,21 @@ mod tests {
 
     const RECORDS: &str = "/v1/datasets/blood_donations/records";
     const CPI_RECORDS: &str = "/v1/datasets/cpi_headline/records";
+
+    #[test]
+    fn catalogue_cursors_accept_old_and_bounded_positions() {
+        let digest = "a".repeat(64);
+        assert_eq!(catalogue_cursor(&digest), Some((digest.as_str(), 1)));
+        for offset in [1, 2, 3] {
+            assert_eq!(
+                catalogue_cursor(&format!("{digest}.{offset}")),
+                Some((digest.as_str(), offset))
+            );
+        }
+        for offset in ["0", "4", "01", "1.2", ""] {
+            assert!(catalogue_cursor(&format!("{digest}.{offset}")).is_none());
+        }
+    }
 
     async fn get(app: &Router, path: &str, status: StatusCode) -> Value {
         let response = app
@@ -279,6 +318,8 @@ mod tests {
             "/v1/datasets/other",
             "/api/_data/public-records.parquet",
             "/api/_data/cpi-records.parquet",
+            "/api/_data/gdp-records.parquet",
+            "/api/_data/population-records.parquet",
         ] {
             assert_eq!(
                 get(&app, path, StatusCode::NOT_FOUND).await["code"],
@@ -329,16 +370,25 @@ mod tests {
         )
     }
 
+    fn test_artifacts() -> [PathBuf; DATASETS.len()] {
+        let variables = [
+            "RAKYATDATA_TEST_PUBLIC_ARTIFACT",
+            "RAKYATDATA_TEST_PUBLIC_CPI_ARTIFACT",
+            "RAKYATDATA_TEST_PUBLIC_GDP_ARTIFACT",
+            "RAKYATDATA_TEST_PUBLIC_POPULATION_ARTIFACT",
+        ];
+        std::array::from_fn(|index| {
+            std::env::var_os(variables[index])
+                .map_or_else(|| DATASETS[index].1.into(), PathBuf::from)
+        })
+    }
+
     #[tokio::test]
     #[ignore = "requires the disposable public PostgreSQL fixture and local release artifact"]
     async fn public_postgres_serves_the_verified_official_artifact() {
         let pool = test_pool();
-        let artifact = PathBuf::from(std::env::var_os("RAKYATDATA_TEST_PUBLIC_ARTIFACT").unwrap());
-        let app = router(
-            Some(pool.clone()),
-            artifact.clone(),
-            CPI_ARTIFACT_PATH.into(),
-        );
+        let mut paths = test_artifacts();
+        let app = router(Some(pool.clone()), paths.clone());
         let detail = get(&app, "/v1/datasets/blood_donations", StatusCode::OK).await;
         let data = &detail["data"];
         assert_eq!(data["source"], Dataset::BloodDonations.public_source());
@@ -389,11 +439,8 @@ mod tests {
             get(&app, &stale, StatusCode::CONFLICT).await["code"],
             "SNAPSHOT_CONFLICT"
         );
-        let unavailable = router(
-            Some(pool.clone()),
-            artifact.join("missing"),
-            CPI_ARTIFACT_PATH.into(),
-        );
+        paths[0].push("missing");
+        let unavailable = router(Some(pool.clone()), paths);
         assert_eq!(
             get(&unavailable, RECORDS, StatusCode::SERVICE_UNAVAILABLE).await["code"],
             "UNAVAILABLE"
@@ -405,9 +452,8 @@ mod tests {
     #[ignore = "requires the disposable public PostgreSQL fixture and both release artifacts"]
     async fn public_postgres_serves_cpi_and_paginates_the_mixed_catalogue() {
         let pool = test_pool();
-        let blood = PathBuf::from(std::env::var_os("RAKYATDATA_TEST_PUBLIC_ARTIFACT").unwrap());
-        let cpi = PathBuf::from(std::env::var_os("RAKYATDATA_TEST_PUBLIC_CPI_ARTIFACT").unwrap());
-        let app = router(Some(pool.clone()), blood.clone(), cpi);
+        let mut paths = test_artifacts();
+        let app = router(Some(pool.clone()), paths.clone());
         let detail = get(&app, "/v1/datasets/cpi_headline", StatusCode::OK).await;
         assert_eq!(
             detail["data"]["source"],
@@ -429,7 +475,6 @@ mod tests {
         )
         .await;
         assert_eq!(next["data"], json!([detail["data"]]));
-        assert!(next["next_cursor"].is_null());
         let conflict = get(
             &app,
             &format!("/v1/datasets?enabled=true&cursor={cursor}"),
@@ -479,11 +524,140 @@ mod tests {
         }
         assert_eq!((row_count, null_count), (7_882, 1_464));
 
-        let wrong = router(Some(pool.clone()), blood.clone(), blood);
+        paths[1] = paths[0].clone();
+        let wrong = router(Some(pool.clone()), paths);
         assert_eq!(
             get(&wrong, CPI_RECORDS, StatusCode::SERVICE_UNAVAILABLE).await["code"],
             "UNAVAILABLE"
         );
+        pool.close().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the disposable public PostgreSQL fixture and four release artifacts"]
+    async fn public_postgres_serves_gdp_and_population_with_a_four_dataset_catalogue() {
+        let pool = test_pool();
+        let mut paths = test_artifacts();
+        let app = router(Some(pool.clone()), paths.clone());
+
+        let mut catalogue_path = "/v1/datasets?enabled=true&limit=1".to_owned();
+        for (position, (kind, _)) in DATASETS.iter().enumerate() {
+            let page = get(&app, &catalogue_path, StatusCode::OK).await;
+            assert_eq!(page["data"].as_array().unwrap().len(), 1);
+            assert_eq!(page["data"][0]["id"], kind.id());
+            if position + 1 < DATASETS.len() {
+                let cursor = page["next_cursor"].as_str().unwrap();
+                let (digest, offset) = catalogue_cursor(cursor).unwrap();
+                assert_eq!(offset, position + 1);
+                let cursor = if position == 0 { digest } else { cursor };
+                catalogue_path = format!("/v1/datasets?enabled=true&limit=1&cursor={cursor}");
+            } else {
+                assert!(page["next_cursor"].is_null());
+            }
+        }
+        let dosm = get(&app, "/v1/datasets?agency_id=dosm", StatusCode::OK).await;
+        assert_eq!(
+            dosm["data"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|row| row["id"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["cpi_headline", "gdp_qtr_nominal", "population_malaysia"]
+        );
+
+        for (kind, keys, measure, expected_rows, first_date, last_date, has_negative) in [
+            (
+                Dataset::GdpQuarterlyNominal,
+                &["date", "series"][..],
+                "value",
+                136,
+                "2015-01-01",
+                "2026-07-01",
+                true,
+            ),
+            (
+                Dataset::PopulationMalaysia,
+                &["date", "sex", "age", "ethnicity"][..],
+                "population",
+                17_814,
+                "1970-01-01",
+                "2026-01-01",
+                false,
+            ),
+        ] {
+            let path = format!("/v1/datasets/{}", kind.id());
+            let detail = get(&app, &path, StatusCode::OK).await;
+            assert_eq!(detail["data"]["source"], kind.public_source());
+            assert_eq!(detail["data"]["publisher"], kind.publisher());
+            assert_eq!(detail["data"]["license"], PUBLIC_LICENSE);
+            let version = detail["data"]["current_version"].as_str().unwrap();
+            let limit = if expected_rows < 1000 { 100 } else { 1000 };
+            let mut page = get(
+                &app,
+                &format!("{path}/records?limit={limit}"),
+                StatusCode::OK,
+            )
+            .await;
+            assert_eq!(
+                page,
+                get(
+                    &app,
+                    &format!("{path}/records?limit={limit}&version={version}"),
+                    StatusCode::OK
+                )
+                .await
+            );
+            assert_eq!(page["data"][0]["date"], first_date);
+            let mut previous: Option<Vec<String>> = None;
+            let mut seen_negative = false;
+            let mut seen_positive = false;
+            let mut rows = 0;
+            loop {
+                assert_eq!(page["metadata"]["version_id"], version);
+                let data = page["data"].as_array().unwrap();
+                assert!(!data.is_empty() && data.len() <= limit);
+                for row in data {
+                    let key: Vec<_> = keys
+                        .iter()
+                        .map(|field| row[*field].as_str().unwrap().to_owned())
+                        .collect();
+                    assert!(previous.as_ref().is_none_or(|prior| prior < &key));
+                    previous = Some(key);
+                    let value = row[measure].as_f64().unwrap();
+                    assert!(value.is_finite());
+                    seen_negative |= value < 0.0;
+                    seen_positive |= value > 0.0;
+                    rows += 1;
+                }
+                let Some(cursor) = page["next_cursor"].as_str() else {
+                    assert_eq!(data.last().unwrap()["date"], last_date);
+                    break;
+                };
+                assert!(rows < expected_rows);
+                assert_eq!(cursor, format!("{version}.{rows}"));
+                page = get(
+                    &app,
+                    &format!("{path}/records?limit={limit}&cursor={cursor}"),
+                    StatusCode::OK,
+                )
+                .await;
+            }
+            assert_eq!(rows, expected_rows);
+            assert_eq!(seen_negative, has_negative);
+            assert!(seen_positive);
+        }
+
+        paths[2] = paths[0].clone();
+        paths[3] = paths[0].clone();
+        let wrong = router(Some(pool.clone()), paths);
+        for kind in [Dataset::GdpQuarterlyNominal, Dataset::PopulationMalaysia] {
+            let path = format!("/v1/datasets/{}/records", kind.id());
+            assert_eq!(
+                get(&wrong, &path, StatusCode::SERVICE_UNAVAILABLE).await["code"],
+                "UNAVAILABLE"
+            );
+        }
         pool.close().await;
     }
 }

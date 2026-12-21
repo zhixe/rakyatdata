@@ -2,6 +2,8 @@
 /.vercel/
 /api/_data/public-records.parquet
 /api/_data/cpi-records.parquet
+/api/_data/gdp-records.parquet
+/api/_data/population-records.parquet
 /profiling-scratch/
 .env*
 !.env.example
