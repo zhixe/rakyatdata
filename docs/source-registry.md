@@ -2,7 +2,9 @@
 
 Use the publisher links to access data upstream. See the [API guide](api-contracts.md)
 for dataset coverage and request examples. The [project registry](../contracts/dataset-registry.json)
-tracks individual source entries.
+tracks reviewed source entries. The bundled DOSM catalogue selects full snapshots
+from the official [data.gov.my dataset index](https://data.gov.my/data-catalogue/datasets).
+Each published entry links to its dataset page.
 
 | Provider | Official source | Data | RakyatData status |
 | --- | --- | --- | --- |

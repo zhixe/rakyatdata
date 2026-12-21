@@ -122,3 +122,24 @@ their existing provisioning scripts as the schema owner. Grant the login
 inherited membership with `SET FALSE` and keep owner credentials outside the
 application. The bootstrap records the approved raw digest in provenance and
 registers only the bundled normalized file for serving.
+
+## Bulk DOSM snapshots
+
+Download the official [dataset index](https://data.gov.my/data-catalogue/datasets)
+as Parquet. Run the preparation script in a Python environment with PyArrow.
+Supply a private cache directory and a new output directory.
+
+```sh
+python3 scripts/prepare-dosm-catalogue.py \
+  --index /path/to/dataset_list.parquet \
+  --cache /path/to/private/dosm-cache \
+  --output /path/to/prepared/dosm-catalogue
+```
+
+The script checks the publisher's catalogue pages and CC BY 4.0 links, then
+prepares 96 complete snapshots from official Parquet downloads. Add
+`--offline` to reproduce the bundle from the same index and cache.
+Verify the manifest and every record file against the approved release
+inputs before copying the directory to `api/_data/dosm-catalogue/`. Keep
+the index, cache, and generated release files out of Git. These entries
+are served from the function bundle and require no PostgreSQL bootstrap.

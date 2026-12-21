@@ -88,13 +88,13 @@ const STORE_LIMITS: StoreLimits = StoreLimits {
     max_entries: 1024,
 };
 
-struct Cursor<'a> {
-    version: &'a str,
-    offset: usize,
+pub(super) struct Cursor<'a> {
+    pub(super) version: &'a str,
+    pub(super) offset: usize,
 }
 
 impl<'a> Cursor<'a> {
-    fn parse(value: &'a str) -> Option<Self> {
+    pub(super) fn parse(value: &'a str) -> Option<Self> {
         let (version, offset) = value.split_once('.')?;
         if !is_version_digest(version)
             || offset.is_empty()
