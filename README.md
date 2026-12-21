@@ -2,7 +2,20 @@
 
 **Data Negara, Untuk Rakyat.**
 
-A Rust API for querying versioned Malaysian open data.
+A Rust gateway for Malaysia's official open data, with versioned snapshots.
+
+## Query the official catalogue
+
+Set `BASE_URL` to your RakyatData deployment. Discover official dataset IDs,
+then use an ID in a record query.
+
+```sh
+curl -fsS "$BASE_URL/data-catalogue?id=datasets&limit=400"
+curl -fsS "$BASE_URL/data-catalogue?id=fuelprice&limit=5"
+```
+
+The gateway forwards these queries to Malaysia's official API. For filters,
+sorting, and rate limits, see the [API guide](docs/api-contracts.md).
 
 ## Quickstart
 

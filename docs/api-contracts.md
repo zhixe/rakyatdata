@@ -1,5 +1,41 @@
 # API contracts
 
+## Forward a live query
+
+Use `GET /data-catalogue` on a deployment running the public profile. It
+forwards the request to Malaysia's official Data Catalogue API and returns
+the publisher's JSON response. These requests use the live publisher data.
+
+```sh
+BASE_URL='https://your-rakyatdata-host.example'
+curl -fsS "$BASE_URL/data-catalogue?id=datasets&limit=400"
+curl -fsS -G "$BASE_URL/data-catalogue" \
+  --data-urlencode 'id=lfs_month' \
+  --data-urlencode 'sort=-date' \
+  --data-urlencode 'include=date,u_rate' \
+  --data-urlencode 'limit=5'
+```
+
+The index returned 368 unique dataset IDs when checked on 21 December 2026.
+For a listed ID, open its publisher page at
+`https://data.gov.my/data-catalogue/{id}` for available fields and downloads.
+Some entries, such as PriceCatcher, provide records as files only.
+[Official dataset index](https://data.gov.my/data-catalogue/datasets) ·
+[PriceCatcher publisher page](https://data.gov.my/data-catalogue/pricecatcher)
+
+Supply one `id`. The relay accepts `filter`, `ifilter`, `contains`,
+`icontains`, `range`, `sort`, `date_start`, `date_end`,
+`timestamp_start`, `timestamp_end`, `include`, `exclude`, and `limit`.
+The relay defaults to 100 records when `limit` is omitted and accepts up
+to 1,000 per request.
+[Official query syntax](https://developer.data.gov.my/request-query)
+
+The upstream service applies its published limit of four requests per
+minute to forwarded traffic. The relay returns the upstream `429` when
+quota is exhausted and can return `503` when its local request slots are
+busy. Responses are limited to 4 MiB, with a 10-second upstream deadline.
+[Official rate limits](https://developer.data.gov.my/rate-limit)
+
 ## Read a snapshot
 
 Use the base URL of a RakyatData deployment running the public profile. The

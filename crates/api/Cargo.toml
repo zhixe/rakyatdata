@@ -9,7 +9,7 @@ repository.workspace = true
 publish = false
 
 [features]
-staging = []
+staging = ["dep:httpdate", "dep:reqwest"]
 
 [dependencies]
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
@@ -25,10 +25,12 @@ url = { version = "=2.5.9", default-features = false }
 arrow-array = "=60.2.0"
 arrow-schema = "=60.2.0"
 bytes = "=1.12.2"
+httpdate = { version = "=1.0.3", optional = true }
 parquet = { version = "=60.2.0", default-features = false, features = ["arrow", "snap"] }
 rakyatdata-artifacts = { path = "../artifacts" }
 rakyatdata-metadata = { path = "../metadata" }
 rakyatdata-sources = { path = "../sources" }
+reqwest = { version = "=0.12.28", default-features = false, features = ["rustls-tls-webpki-roots"], optional = true }
 sqlx = { version = "=0.9.1", default-features = false, features = ["runtime-tokio", "postgres"] }
 rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 tokio = { version = "=1.54.1", default-features = false, features = ["sync"] }

@@ -311,6 +311,10 @@ enum ApiError {
     NotFound,
     #[cfg(unix)]
     SnapshotConflict,
+    #[cfg(all(unix, feature = "staging"))]
+    UpstreamInvalid,
+    #[cfg(all(unix, feature = "staging"))]
+    UpstreamTimeout,
     Unavailable,
 }
 
@@ -356,6 +360,20 @@ fn problem(error: ApiError, request_id: &str) -> Response {
             "urn:rakyatdata:problem:snapshot-conflict",
             "Snapshot conflict",
             "SNAPSHOT_CONFLICT",
+        ),
+        #[cfg(all(unix, feature = "staging"))]
+        ApiError::UpstreamInvalid => (
+            StatusCode::BAD_GATEWAY,
+            "urn:rakyatdata:problem:upstream-unavailable",
+            "Upstream response unavailable",
+            "UPSTREAM_UNAVAILABLE",
+        ),
+        #[cfg(all(unix, feature = "staging"))]
+        ApiError::UpstreamTimeout => (
+            StatusCode::GATEWAY_TIMEOUT,
+            "urn:rakyatdata:problem:upstream-timeout",
+            "Upstream request timed out",
+            "UPSTREAM_TIMEOUT",
         ),
         ApiError::Unavailable => (
             StatusCode::SERVICE_UNAVAILABLE,
