@@ -17,6 +17,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "alloc-no-stdlib"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c2fb6cfd47bf496ff64095c20eaba0c201404ee38714d4142fcfa1dc334fcc7a"
+
+[[package]]
+name = "alloc-stdlib"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0b5c1865780388bfa186411ab5f247819487fc4864c6e9c3106611fa347586e1"
+dependencies = [
+ "alloc-no-stdlib",
+]
+
+[[package]]
 name = "allocator-api2"
 version = "0.2.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -237,6 +252,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d2f6c7dbe95a6ed67ad9f18e57daf93a2f034c524b99fd2b76d18fdfeb6660aa"
 dependencies = [
  "hybrid-array",
+]
+
+[[package]]
+name = "brotli"
+version = "9.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3f0a0059e8bade81e72d4f7f1c4a13f23b8463f325e2c847b0eb144fd795d8d2"
+dependencies = [
+ "alloc-no-stdlib",
+ "alloc-stdlib",
+ "brotli-decompressor",
+]
+
+[[package]]
+name = "brotli-decompressor"
+version = "6.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "968e28b51837a735d00f25c8d10cca6ab376cec4813a65bb8eab1bbce97502c2"
+dependencies = [
+ "alloc-no-stdlib",
+ "alloc-stdlib",
 ]
 
 [[package]]
@@ -1219,6 +1255,7 @@ dependencies = [
  "arrow-schema",
  "arrow-select",
  "base64 0.23.1",
+ "brotli",
  "bytes",
  "chrono",
  "half",
@@ -1285,7 +1322,7 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
 name = "rakyatdata-api"
-version = "0.1.0-dev.28"
+version = "0.1.0-dev.29"
 dependencies = [
  "arrow-array",
  "arrow-schema",
@@ -1309,7 +1346,7 @@ dependencies = [
 
 [[package]]
 name = "rakyatdata-artifacts"
-version = "0.1.0-dev.28"
+version = "0.1.0-dev.29"
 dependencies = [
  "libc",
  "rakyatdata-core",
@@ -1318,14 +1355,14 @@ dependencies = [
 
 [[package]]
 name = "rakyatdata-core"
-version = "0.1.0-dev.28"
+version = "0.1.0-dev.29"
 dependencies = [
  "sha2",
 ]
 
 [[package]]
 name = "rakyatdata-metadata"
-version = "0.1.0-dev.28"
+version = "0.1.0-dev.29"
 dependencies = [
  "arrow-array",
  "arrow-schema",
@@ -1343,7 +1380,7 @@ dependencies = [
 
 [[package]]
 name = "rakyatdata-sources"
-version = "0.1.0-dev.28"
+version = "0.1.0-dev.29"
 dependencies = [
  "arrow-array",
  "arrow-schema",
@@ -1358,7 +1395,7 @@ dependencies = [
 
 [[package]]
 name = "rakyatdata-vercel"
-version = "0.1.0-dev.28"
+version = "0.1.0-dev.29"
 dependencies = [
  "rakyatdata-api",
  "tokio",

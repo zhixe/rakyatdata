@@ -12,8 +12,9 @@ snapshot bootstrap and reader grants in the dedicated database. Follow the
 [publication procedure](publication-transaction-dev.md).
 
 In a clean checkout of the approved revision, place the verified normalized
-artifact at `api/_data/public-records.parquet`. The build packages the file
-inside the function. Recheck its hash and size against the approved receipt
+artifacts at `api/_data/public-records.parquet` and `api/_data/cpi-records.parquet`
+for their respective approved datasets. The build packages them inside the
+function. Recheck each hash and size against its approved receipt
 and inspect the build output before deployment.
 
 Set `RAKYATDATA_PUBLIC_ENABLED=1` and `RAKYATDATA_PUBLIC_DATABASE_URL` only in
@@ -23,7 +24,7 @@ Use the pooled `public_snapshot_reader` connection to `rakyatdata_public`
 with `sslmode=verify-full`. Store the connection string as a sensitive variable.
 
 After the approved deployment, make unauthenticated requests to `/health`,
-`/v1/datasets`, and the records route for the returned dataset ID. Compare a
+`/v1/datasets`, and the records route for each returned dataset ID. Compare a
 pinned page with the current page. Follow `next_cursor` and check the source
 and license.
 Check deployment protection on staging separately. Record usage and error

@@ -5,4 +5,5 @@
 pub mod blood_donations;
 pub mod blood_donations_snapshot;
 pub mod catalogue;
+pub mod cpi;
 pub mod transport;

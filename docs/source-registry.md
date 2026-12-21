@@ -6,7 +6,8 @@ tracks individual source entries.
 
 | Provider | Official source | Data | RakyatData status |
 | --- | --- | --- | --- |
-| DOSM | [OpenDOSM catalogue](https://open.dosm.gov.my/data-catalogue) | [Consumer prices](https://open.dosm.gov.my/data-catalogue/cpi_headline), [GDP](https://open.dosm.gov.my/data-catalogue/gdp_qtr_nominal), [labour](https://open.dosm.gov.my/data-catalogue/lfs_month), [population](https://open.dosm.gov.my/data-catalogue/population_malaysia) | Research candidates |
+| DOSM | [OpenDOSM catalogue](https://open.dosm.gov.my/data-catalogue) | [Consumer prices](https://open.dosm.gov.my/data-catalogue/cpi_headline) | Verified snapshot for the public profile |
+| DOSM | [OpenDOSM catalogue](https://open.dosm.gov.my/data-catalogue) | [GDP](https://open.dosm.gov.my/data-catalogue/gdp_qtr_nominal), [labour](https://open.dosm.gov.my/data-catalogue/lfs_month), [population](https://open.dosm.gov.my/data-catalogue/population_malaysia) | Research candidates |
 | KPDN and DOSM | [PriceCatcher](https://data.gov.my/data-catalogue/pricecatcher) | Retail price observations with [item](https://data.gov.my/data-catalogue/lookup_item) and [premise](https://data.gov.my/data-catalogue/lookup_premise) lookups | Sample files profiled |
 | MOH and National Blood Centre | [KKMNOW catalogue](https://data.moh.gov.my/data-catalogue/blood_donations) | National blood donations | Verified snapshot in the first public profile |
 | MET Malaysia | [Weather API](https://developer.data.gov.my/realtime-api/weather) | Forecasts, weather warnings, and earthquake warnings | Sample responses profiled |

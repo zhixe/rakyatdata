@@ -222,6 +222,7 @@ enum DownloadFormat {
 struct ListQuery {
     enabled: Option<bool>,
     agency_id: Option<String>,
+    cursor: Option<String>,
     #[serde(default = "default_page_limit")]
     limit: u16,
 }
@@ -459,7 +460,9 @@ async fn list_datasets<R: CatalogueReader + Send>(
     let request_id = next_request_id();
     let result = match query {
         Ok(Query(query))
-            if query.valid_filters() && valid_page_query(query.limit, raw.as_deref()) =>
+            if query.cursor.is_none()
+                && query.valid_filters()
+                && valid_page_query(query.limit, raw.as_deref()) =>
         {
             list_fixture(
                 reader.as_ref(),

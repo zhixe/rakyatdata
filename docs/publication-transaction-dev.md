@@ -79,19 +79,27 @@ The harness confines the data and artifacts to its scratch cluster and store.
 CI uses the generated fixture. Source activation remains gated in the catalogue
 registry and application migrations.
 
-## Initial public snapshot
+## Initial public snapshots
 
 After owner approval, apply both repository migrations to the dedicated
 `rakyatdata_public` database as its owner over a verified direct connection.
 The migrations keep ingestion activation blocked. The separate bootstrap
-transaction permits only the approved national blood donations dataset. It
+transaction permits only the approved national blood donations and national
+CPI datasets. Run the corresponding script for each reviewed receipt. It
 installs generation 1, accepts an exact repeat, and rejects a different current
 version or conflicting immutable metadata.
 
-Run `prepare-blood-donations` on the reviewed raw Parquet file and retain its
-JSON receipt. Independently compare the raw file and the normalized
-`api/_data/public-records.parquet` with the approved SHA-256 digests before
-running the bootstrap. The normalized file size must match the receipt. Keep
+Run the preparation command for the reviewed raw Parquet file and retain its
+JSON receipt.
+
+| Dataset | Preparation command | Bundled output | Bootstrap script |
+| --- | --- | --- | --- |
+| `blood_donations` | `prepare-blood-donations` | `api/_data/public-records.parquet` | `provisioning/public-blood-donations.sql` |
+| `cpi_headline` | `prepare-cpi` | `api/_data/cpi-records.parquet` | `provisioning/public-cpi.sql` |
+
+Independently compare the raw file and normalized output with the approved
+SHA-256 digests before running the bootstrap. The normalized file size must
+match the receipt. Keep
 the raw file and receipt in the private evidence store. The receipt does not
 replace file verification.
 
@@ -99,7 +107,7 @@ With the owner connection supplied through the PostgreSQL client environment
 and the approved values supplied from the reviewed evidence, run:
 
 ```sh
-psql -X -f provisioning/public-blood-donations.sql \
+psql -X -f "$bootstrap_script" \
   -v "snapshot_receipt=$(cat "$receipt_path")" \
   -v "approved_version=$approved_version" \
   -v "approved_raw_sha256=$approved_raw_sha256" \

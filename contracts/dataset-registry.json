@@ -49,6 +49,18 @@
       "verification": "documentation_only"
     },
     {
+      "id": "cpi_headline",
+      "publisher": "DOSM",
+      "source": "https://open.dosm.gov.my/data-catalogue/cpi_headline",
+      "access": "https://storage.dosm.gov.my/cpi/cpi_2d.parquet",
+      "license": "CC-BY-4.0",
+      "cadence": "monthly",
+      "priority": "P0",
+      "enabled": false,
+      "evidence_date": "2026-12-21",
+      "verification": "live_verified"
+    },
+    {
       "id": "blood_donations",
       "publisher": "MOH/PDN",
       "source": "https://data.gov.my/data-catalogue/blood_donations",

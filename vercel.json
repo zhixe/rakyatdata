@@ -3,7 +3,7 @@
   "outputDirectory": "public",
   "functions": {
     "api/staging.rs": {
-      "includeFiles": "api/_data/public-records.parquet"
+      "includeFiles": "api/_data/{public-records,cpi-records}.parquet"
     }
   },
   "rewrites": [

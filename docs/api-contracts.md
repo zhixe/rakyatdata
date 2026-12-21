@@ -17,7 +17,7 @@ Copy the dataset `id` from the catalogue. The detail response includes its
 `current_version`, publisher, source URL, and license.
 
 ```sh
-DATASET_ID='blood_donations'
+DATASET_ID='cpi_headline'
 curl -fsS "$BASE_URL/v1/datasets/$DATASET_ID"
 curl -fsS "$BASE_URL/v1/datasets/$DATASET_ID/records?limit=100"
 ```
@@ -52,12 +52,13 @@ curl -fsS -G "$BASE_URL/v1/datasets/$DATASET_ID/records" \
 | Route | Query parameters | Response |
 | --- | --- | --- |
 | `GET /health` | None | Process status |
-| `GET /v1/datasets` | `agency_id`, `enabled`, `limit` | Catalogue entries |
+| `GET /v1/datasets` | `agency_id`, `enabled`, `limit`, `cursor` | Catalogue entries and `next_cursor` |
 | `GET /v1/datasets/{id}` | None | One catalogue entry and its current version |
 | `GET /v1/datasets/{id}/records` | `version`, `limit`, `cursor` | `data`, `metadata`, and `next_cursor` |
 
 `limit` defaults to 100 and accepts 1–1000. Catalogue filters use an exact
-agency ID and `enabled=true` or `enabled=false`. Error bodies include a
+agency ID and `enabled=true` or `enabled=false`. Keep the same filters when
+following a catalogue cursor. Error bodies include a
 machine-readable `code`. The `X-Request-ID` header identifies each request.
 
 | Status | Meaning |
@@ -70,7 +71,7 @@ machine-readable `code`. The `X-Request-ID` header identifies each request.
 
 ## Dataset coverage
 
-The first public profile uses one verified national snapshot with **38,280
+The national blood donations snapshot contains **38,280
 rows** from 1 January 2006 through 17 December 2026. Each row is a daily
 national count for a blood group or the publisher's all-groups total. The
 publisher estimates that its 22 reporting sites capture about 80% of
@@ -79,9 +80,15 @@ groups double-counts donations.
 [Publisher's catalogue and license](https://data.moh.gov.my/data-catalogue/blood_donations) ·
 [Snapshot verification](government-data-registry.md#national-blood-donations)
 
-The snapshot took 39 pages at 1,000 rows per request. The catalogue lists the
-datasets served by this profile. For DOSM statistics, prices, transport,
-weather, and exchange rates, see the [source directory](source-registry.md).
+The DOSM national CPI snapshot (`cpi_headline`) contains **7,882 rows**
+from January 1980 through November 2026. Each row has a month-start `date`,
+a `division` code (`01` through `13` or `overall`), and an `index` on the
+2010 = 100 scale. The `index` is `null` for 1,464 observations that DOSM
+publishes without a value. Use `agency_id=dosm` to find this dataset in the
+catalogue. [OpenDOSM CPI catalogue and license](https://open.dosm.gov.my/data-catalogue/cpi_headline)
+
+The catalogue lists the datasets served by each deployment. For more
+upstream datasets, see the [source directory](source-registry.md).
 
 ## Extended contracts
 

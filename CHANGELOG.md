@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 2026-12-21: Add DOSM's monthly national CPI to the public snapshot profile,
+  preserve missing index values, and paginate the public catalogue.
+  Advance the workspace version to `0.1.0-dev.29` (issue #131).
+
 - 2026-12-21: Add an opt-in public API profile for the published national blood
   donations snapshot, with catalogue attribution and paginated records.
   Document public requests and the upstream dataset directory.
