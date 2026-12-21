@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 2026-12-21: Forward public Data Catalogue queries to Malaysia's official
+  API and return the publisher's JSON payload and rate-limit status.
+  Advance the workspace version to `0.1.0-dev.32` (issue #134).
+
 - 2026-12-21: Add 96 complete DOSM snapshots through a bounded bulk import,
   bringing the public release catalogue to 100 datasets and 391,039 records.
   Serve the bundled catalogue and versioned records through the public API.

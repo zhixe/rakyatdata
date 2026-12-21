@@ -1,4 +1,5 @@
 mod bulk;
+mod relay;
 
 use std::{
     path::PathBuf,
@@ -96,6 +97,7 @@ fn router_with_bundle(
         .route("/v1/datasets/{id}/records", get(records))
         .fallback(|| async { problem(ApiError::NotFound, &next_request_id()) })
         .with_state(state)
+        .merge(relay::router())
 }
 
 impl PublicState {

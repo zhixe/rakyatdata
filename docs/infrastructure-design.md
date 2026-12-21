@@ -22,7 +22,9 @@ the four individually provisioned snapshots.
 Set `RAKYATDATA_PUBLIC_ENABLED=1` and `RAKYATDATA_PUBLIC_DATABASE_URL` only in
 the dedicated project's Production environment. Enable Vercel's system
 environment variables so the function receives `VERCEL_ENV=production`.
-Use the pooled `public_snapshot_reader` connection to `rakyatdata_public`
+Live `/data-catalogue` requests use the fixed official HTTPS endpoint
+and require no database connection. Snapshot routes use the pooled
+`public_snapshot_reader` connection to `rakyatdata_public`
 with `sslmode=verify-full`. Store the connection string as a sensitive variable.
 
 After the approved deployment, make unauthenticated requests to `/health`,
