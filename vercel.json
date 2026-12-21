@@ -1,5 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "outputDirectory": "public",
+  "functions": {
+    "api/staging.rs": {
+      "includeFiles": "api/_data/public-records.parquet"
+    }
+  },
   "rewrites": [
     {
       "source": "/(.*)",

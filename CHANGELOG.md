@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 2026-12-21: Add an opt-in public API profile for the published national blood
+  donations snapshot, with catalogue attribution and paginated records.
+  Advance the workspace version to `0.1.0-dev.28` (issue #130).
+
 - 2026-12-21: Shorten the README and remove dataset case studies and launch
   commentary. Advance the workspace version to `0.1.0-dev.27` (issue #128).
 

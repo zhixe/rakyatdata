@@ -844,6 +844,8 @@ pub async fn serve_local() -> io::Result<()> {
 }
 
 #[cfg(all(unix, feature = "staging"))]
+pub use persisted::public::public_router;
+#[cfg(all(unix, feature = "staging"))]
 pub use persisted::staging::staging_router;
 
 #[cfg(test)]

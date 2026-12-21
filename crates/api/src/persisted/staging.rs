@@ -117,6 +117,14 @@ fn decode_bundle(
 }
 
 fn neon_options(value: &str) -> Option<PgConnectOptions> {
+    neon_reader_options(value, STAGING_DATABASE, READER)
+}
+
+pub(super) fn neon_reader_options(
+    value: &str,
+    database: &str,
+    reader: &str,
+) -> Option<PgConnectOptions> {
     let url = Url::parse(value).ok()?;
     let host = url.host_str()?;
     let (endpoint, _) = host.split_once('.')?;
@@ -131,7 +139,7 @@ fn neon_options(value: &str) -> Option<PgConnectOptions> {
                     .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
         })
         || url.port().is_some_and(|port| port != 5432)
-        || url.username() != READER
+        || url.username() != reader
         || url.fragment().is_some()
     {
         return None;
@@ -141,7 +149,7 @@ fn neon_options(value: &str) -> Option<PgConnectOptions> {
     {
         return None;
     }
-    if url.path().strip_prefix('/')? != STAGING_DATABASE {
+    if url.path().strip_prefix('/')? != database {
         return None;
     }
     let password = percent_encoding::percent_decode_str(url.password()?)
@@ -163,7 +171,7 @@ fn neon_options(value: &str) -> Option<PgConnectOptions> {
     {
         return None;
     }
-    Some(connection_options(host, 5432, STAGING_DATABASE, &password))
+    Some(connection_options(host, 5432, database, &password).username(reader))
 }
 
 fn connection_options(host: &str, port: u16, database: &str, password: &str) -> PgConnectOptions {
@@ -178,7 +186,7 @@ fn connection_options(host: &str, port: u16, database: &str, password: &str) -> 
         .disable_statement_logging()
 }
 
-fn read_pool(options: PgConnectOptions) -> PgPool {
+pub(super) fn read_pool(options: PgConnectOptions) -> PgPool {
     PgPoolOptions::new()
         .max_connections(2)
         .acquire_timeout(Duration::from_secs(5))

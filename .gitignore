@@ -1,5 +1,6 @@
 /target/
 /.vercel/
+/api/_data/public-records.parquet
 /profiling-scratch/
 .env*
 !.env.example

@@ -78,3 +78,38 @@ RAKYATDATA_TEST_BLOOD_DONATIONS_PARQUET=/absolute/path/to/blood_donations.parque
 The harness confines the data and artifacts to its scratch cluster and store.
 CI uses the generated fixture. Source activation remains gated in the catalogue
 registry and application migrations.
+
+## Initial public snapshot
+
+After owner approval, apply both repository migrations to the dedicated
+`rakyatdata_public` database as its owner over a verified direct connection.
+The migrations keep ingestion activation blocked. The separate bootstrap
+transaction permits only the approved national blood donations dataset. It
+installs generation 1, accepts an exact repeat, and rejects a different current
+version or conflicting immutable metadata.
+
+Run `prepare-blood-donations` on the reviewed raw Parquet file and retain its
+JSON receipt. Independently compare the raw file and the normalized
+`api/_data/public-records.parquet` with the approved SHA-256 digests before
+running the bootstrap. The normalized file size must match the receipt. Keep
+the raw file and receipt in the private evidence store. The receipt does not
+replace file verification.
+
+With the owner connection supplied through the PostgreSQL client environment
+and the approved values supplied from the reviewed evidence, run:
+
+```sh
+psql -X -f provisioning/public-blood-donations.sql \
+  -v "snapshot_receipt=$(cat "$receipt_path")" \
+  -v "approved_version=$approved_version" \
+  -v "approved_raw_sha256=$approved_raw_sha256" \
+  -v "approved_normalized_sha256=$approved_normalized_sha256" \
+  -v "retrieved_at=$observed_retrieved_at_utc"
+```
+
+Use a separate `public_snapshot_reader` login with only the
+`rakyatdata_catalogue_read` and `rakyatdata_snapshot_read` capabilities. Apply
+their existing provisioning scripts as the schema owner. Grant the login
+inherited membership with `SET FALSE` and keep owner credentials outside the
+application. The bootstrap records the approved raw digest in provenance and
+registers only the bundled normalized file for serving.
