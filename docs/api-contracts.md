@@ -1,5 +1,91 @@
 # API contracts
 
-Draft, not live. REST GET /v1/datasets, /v1/agencies and /v1/datasets/{id}/{records,schema,versions,freshness,quality,download}; dataset metadata at /v1/datasets/{id}. GraphQL POST /graphql; typed domain queries, shared query service. Cursor binds dataset version, filter and sort; reject mismatch. Default 100, maximum 1000 proposed. Record pages include data, metadata (source, publisher, license, version_id, freshness), next_cursor and request_id. REST /v1/prices mirrors typed GraphQL prices. See contracts/README.md. RFC 9457 errors: 400 invalid filter, 404 unknown dataset, 409 incompatible cursor, 429 limit, 503 unavailable. Never silently substitute latest snapshot. WebSocket contract specified, implementation deferred; reconnect by event ID or full resync. OpenAPI/SDL generation and compatibility tests required before release.
+## Read a snapshot
 
-Export discovery: GET /v1/datasets/{id}/exports?version=X and GraphQL exports list current representations. /download resolves to a 307 revision URL; GET /v1/datasets/{id}/exports/{export_revision} alone serves bytes and ranges. Logical manifest excludes exports. See storage-export-revisions.md.
+Use the base URL of a RakyatData deployment running the public profile. The
+public routes accept anonymous `GET` requests. Run the examples in Bash or
+Git Bash. In PowerShell, use `$NAME = 'value'` for variables, call `curl.exe`,
+and put each command on one line.
+
+```sh
+BASE_URL='https://your-rakyatdata-host.example'
+curl -fsS "$BASE_URL/health"
+curl -fsS "$BASE_URL/v1/datasets?enabled=true"
+```
+
+Copy the dataset `id` from the catalogue. The detail response includes its
+`current_version`, publisher, source URL, and license.
+
+```sh
+DATASET_ID='blood_donations'
+curl -fsS "$BASE_URL/v1/datasets/$DATASET_ID"
+curl -fsS "$BASE_URL/v1/datasets/$DATASET_ID/records?limit=100"
+```
+
+Omit `version` to read the current snapshot. Copy `metadata.version_id` into
+`version` to require that snapshot. This profile returns `404` for a pin that
+no longer matches the current snapshot. Keep the version and the source,
+publisher, and license fields with any results you reuse.
+
+```sh
+VERSION='paste_metadata.version_id_here'
+curl -fsS -G "$BASE_URL/v1/datasets/$DATASET_ID/records" \
+  --data-urlencode "version=$VERSION" \
+  --data-urlencode 'limit=100'
+```
+
+Copy the returned `next_cursor` unchanged into the next request. Stop when
+`next_cursor` is `null`. A `409` means the cursor and snapshot no longer
+agree. Fetch the dataset detail and restart the scan if you want the new
+snapshot.
+
+```sh
+CURSOR='paste_next_cursor_here'
+curl -fsS -G "$BASE_URL/v1/datasets/$DATASET_ID/records" \
+  --data-urlencode "version=$VERSION" \
+  --data-urlencode "cursor=$CURSOR" \
+  --data-urlencode 'limit=100'
+```
+
+## Public routes
+
+| Route | Query parameters | Response |
+| --- | --- | --- |
+| `GET /health` | None | Process status |
+| `GET /v1/datasets` | `agency_id`, `enabled`, `limit` | Catalogue entries |
+| `GET /v1/datasets/{id}` | None | One catalogue entry and its current version |
+| `GET /v1/datasets/{id}/records` | `version`, `limit`, `cursor` | `data`, `metadata`, and `next_cursor` |
+
+`limit` defaults to 100 and accepts 1–1000. Catalogue filters use an exact
+agency ID and `enabled=true` or `enabled=false`. Error bodies include a
+machine-readable `code`. The `X-Request-ID` header identifies each request.
+
+| Status | Meaning |
+| --- | --- |
+| `400` | Invalid identifier, parameter, or cursor |
+| `403` | The dataset is disabled |
+| `404` | Dataset or version unavailable at that path |
+| `409` | Cursor and snapshot disagree |
+| `503` | The service could not read or verify the snapshot |
+
+## Dataset coverage
+
+The first public profile uses one verified national snapshot with **38,280
+rows** from 1 January 2006 through 17 December 2026. Each row is a daily
+national count for a blood group or the publisher's all-groups total. The
+publisher estimates that its 22 reporting sites capture about 80% of
+donations. Use the all-groups series for totals. Adding it to the individual
+groups double-counts donations.
+[Publisher's catalogue and license](https://data.moh.gov.my/data-catalogue/blood_donations) ·
+[Snapshot verification](government-data-registry.md#national-blood-donations)
+
+The snapshot took 39 pages at 1,000 rows per request. The catalogue lists the
+datasets served by this profile. For DOSM statistics, prices, transport,
+weather, and exchange rates, see the [source directory](source-registry.md).
+
+## Extended contracts
+
+The [OpenAPI contract](../contracts/openapi.yaml) describes the wider REST
+design. The [GraphQL schema](../contracts/schema.graphql) and
+[WebSocket contract](../contracts/asyncapi.yaml) are separate proposals.
+For the local export flow, see [export revisions](storage-export-revisions.md).

@@ -61,6 +61,9 @@ API. The registry also lists the publisher and license.
 To cite records, keep `metadata.source`, `metadata.publisher`,
 `metadata.license`, and `metadata.version_id` with your results.
 
+See the [API guide](docs/api-contracts.md) for public requests and pagination,
+and the [source directory](docs/source-registry.md) for publisher links.
+
 ## Development
 
 See the [contribution guide](CONTRIBUTING.md) and

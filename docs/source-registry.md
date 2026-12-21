@@ -1,15 +1,23 @@
-# Source registry — research queue
+# Dataset sources
 
-All entries are candidates, not verified integrations. Before activation record exact endpoint, dataset ID, access method, license text and URL, attribution, redistribution permission, cadence, rate limits, schema, sample checksum, retrieval date and owner. Do not equate public access with redistribution permission.
+Use the publisher links to access data upstream. See the [API guide](api-contracts.md)
+for the dataset served by the first public profile. The [project registry](../contracts/dataset-registry.json)
+tracks individual source entries.
 
-| Provider | Entry point | Candidate data | Expected cadence (unverified) |
-|---|---|---|---|
-| data.gov.my | https://data.gov.my/ | Catalogue, PriceCatcher | Daily |
-| DOSM | https://open.dosm.gov.my/ | CPI, GDP, labour, population | Monthly to annual |
-| MOH | https://data.moh.gov.my/ | Blood donations | Daily |
-| MET | https://developer.data.gov.my/ | Forecasts and warnings | Daily/event |
-| MOT | https://developer.data.gov.my/ | GTFS | Feed-dependent |
-| BNM | https://data.bnm.gov.my/ | Financial statistics | Dataset-dependent |
-| JPS | https://publicinfobanjir.water.gov.my/ | Hydrology | Unverified |
+| Provider | Official source | Data | RakyatData status |
+| --- | --- | --- | --- |
+| DOSM | [OpenDOSM catalogue](https://open.dosm.gov.my/data-catalogue) | [Consumer prices](https://open.dosm.gov.my/data-catalogue/cpi_headline), [GDP](https://open.dosm.gov.my/data-catalogue/gdp_qtr_nominal), [labour](https://open.dosm.gov.my/data-catalogue/lfs_month), [population](https://open.dosm.gov.my/data-catalogue/population_malaysia) | Research candidates |
+| KPDN and DOSM | [PriceCatcher](https://data.gov.my/data-catalogue/pricecatcher) | Retail price observations with [item](https://data.gov.my/data-catalogue/lookup_item) and [premise](https://data.gov.my/data-catalogue/lookup_premise) lookups | Sample files profiled |
+| MOH and National Blood Centre | [KKMNOW catalogue](https://data.moh.gov.my/data-catalogue/blood_donations) | National blood donations | Verified snapshot in the first public profile |
+| MET Malaysia | [Weather API](https://developer.data.gov.my/realtime-api/weather) | Forecasts, weather warnings, and earthquake warnings | Sample responses profiled |
+| Transport operators | [Public transport ridership](https://data.gov.my/data-catalogue/ridership_headline) | Daily ridership totals | Registry candidate |
+| Ministry of Transport | [Transit feeds](https://developer.data.gov.my/realtime-api/gtfs-static) | GTFS schedules | Research candidate |
+| Bank Negara Malaysia | [Daily exchange rates](https://data.gov.my/data-catalogue/exchangerates_daily_0900) | Exchange rates | Registry candidate |
+| Government of Malaysia | [Government data catalogue](https://data.gov.my/data-catalogue) | Dataset discovery | Registry candidate |
+| JPS | [Public InfoBanjir](https://publicinfobanjir.water.gov.my/) | Hydrology | Research candidate |
 
-Research gates: verify actual downloads, licenses, limits and freshness independently; compare CKAN, Socrata, Airbyte, OpenMetadata, Dagster and existing Malaysian projects using dated primary sources, repository licenses and feature evidence. Record unmet needs and go/pivot/stop decision. No automated scraping or production redistribution until permitted.
+The profiled October 2026 PriceCatcher file contains 1,359,706 observations.
+Each source has its own row count and coverage. Before adding a dataset,
+verify its files, schema, license, publication cadence, and request limits.
+Then test ingestion, publication, and API readback.
+[PriceCatcher and weather profile](source-profile-2026-10.md)
