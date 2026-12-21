@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.1.0 - 2026-12-21
+
+- Set the workspace version for the first stable release (issue #126).
+  The public profile provides 100 versioned snapshots and a live relay for
+  Malaysia's official catalogue. The relay follows the publisher's query,
+  record-availability, and rate-limit rules.
+- The staging preview uses the restricted synthetic reader. See the API guide
+  for live requests and pinned snapshot reads, and the infrastructure guide
+  for deployment and rollback.
+
 - 2026-12-21: Forward public Data Catalogue queries to Malaysia's official
   API and return the publisher's JSON payload and rate-limit status.
   Advance the workspace version to `0.1.0-dev.32` (issue #134).
