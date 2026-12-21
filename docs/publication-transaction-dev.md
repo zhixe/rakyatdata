@@ -79,27 +79,36 @@ The harness confines the data and artifacts to its scratch cluster and store.
 CI uses the generated fixture. Source activation remains gated in the catalogue
 registry and application migrations.
 
-## Initial public snapshot
+## Initial public snapshots
 
 After owner approval, apply both repository migrations to the dedicated
 `rakyatdata_public` database as its owner over a verified direct connection.
 The migrations keep ingestion activation blocked. The separate bootstrap
-transaction permits only the approved national blood donations dataset. It
+transaction permits the four approved datasets listed below. Run the
+corresponding script for each reviewed receipt. It
 installs generation 1, accepts an exact repeat, and rejects a different current
 version or conflicting immutable metadata.
 
-Run `prepare-blood-donations` on the reviewed raw Parquet file and retain its
-JSON receipt. Independently compare the raw file and the normalized
-`api/_data/public-records.parquet` with the approved SHA-256 digests before
-running the bootstrap. The normalized file size must match the receipt. Keep
-the raw file and receipt in the private evidence store. The receipt does not
-replace file verification.
+Run the preparation command for the reviewed raw Parquet file and retain its
+JSON receipt.
+
+| Dataset | Preparation command | Bundled output | Bootstrap script |
+| --- | --- | --- | --- |
+| `blood_donations` | `prepare-blood-donations` | `api/_data/public-records.parquet` | `provisioning/public-blood-donations.sql` |
+| `cpi_headline` | `prepare-cpi` | `api/_data/cpi-records.parquet` | `provisioning/public-cpi.sql` |
+| `gdp_qtr_nominal` | `prepare-gdp` | `api/_data/gdp-records.parquet` | `provisioning/public-gdp.sql` |
+| `population_malaysia` | `prepare-population` | `api/_data/population-records.parquet` | `provisioning/public-population.sql` |
+
+Independently compare the raw file and normalized output with the approved
+SHA-256 digests before running the bootstrap. The normalized file size must
+match the receipt. Keep the raw file and receipt in the private evidence
+store.
 
 With the owner connection supplied through the PostgreSQL client environment
 and the approved values supplied from the reviewed evidence, run:
 
 ```sh
-psql -X -f provisioning/public-blood-donations.sql \
+psql -X -f "$bootstrap_script" \
   -v "snapshot_receipt=$(cat "$receipt_path")" \
   -v "approved_version=$approved_version" \
   -v "approved_raw_sha256=$approved_raw_sha256" \
@@ -113,3 +122,24 @@ their existing provisioning scripts as the schema owner. Grant the login
 inherited membership with `SET FALSE` and keep owner credentials outside the
 application. The bootstrap records the approved raw digest in provenance and
 registers only the bundled normalized file for serving.
+
+## Bulk DOSM snapshots
+
+Download the official [dataset index](https://data.gov.my/data-catalogue/datasets)
+as Parquet. Run the preparation script in a Python environment with PyArrow.
+Supply a private cache directory and a new output directory.
+
+```sh
+python3 scripts/prepare-dosm-catalogue.py \
+  --index /path/to/dataset_list.parquet \
+  --cache /path/to/private/dosm-cache \
+  --output /path/to/prepared/dosm-catalogue
+```
+
+The script checks the publisher's catalogue pages and CC BY 4.0 links, then
+prepares 96 complete snapshots from official Parquet downloads. Add
+`--offline` to reproduce the bundle from the same index and cache.
+Verify the manifest and every record file against the approved release
+inputs before copying the directory to `api/_data/dosm-catalogue/`. Keep
+the index, cache, and generated release files out of Git. These entries
+are served from the function bundle and require no PostgreSQL bootstrap.

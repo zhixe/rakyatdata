@@ -13,7 +13,7 @@ rakyatdata-core = { path = "../core" }
 arrow-array = "=60.2.0"
 arrow-schema = "=60.2.0"
 bytes = "=1.12.2"
-parquet = { version = "=60.2.0", default-features = false, features = ["arrow", "snap", "zstd"] }
+parquet = { version = "=60.2.0", default-features = false, features = ["arrow", "brotli", "snap", "zstd"] }
 serde = { version = "=1.0.229", default-features = false, features = ["derive"] }
 serde_json = "=1.0.154"
 sha2 = { version = "=0.11.2", default-features = false }

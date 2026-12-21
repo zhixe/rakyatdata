@@ -12,6 +12,10 @@ use rakyatdata_artifacts::{Artifact, LocalArtifactStore, StoreLimits};
 use rakyatdata_core::{catalogue::get_dataset, domain::DatasetId};
 use rakyatdata_metadata::{PgCatalogueReader, PgSnapshotReader};
 use rakyatdata_sources::blood_donations::{BloodDonation, DecodeLimits, decode_blood_donations};
+#[cfg(feature = "staging")]
+use rakyatdata_sources::cpi::{CpiRow, decode_cpi};
+#[cfg(feature = "staging")]
+use rakyatdata_sources::dosm::{GdpRow, PopulationRow, decode_gdp, decode_population};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
@@ -21,10 +25,56 @@ use tokio::sync::Semaphore;
 use super::{PersistedRecordQuery, Provenance, read_provenance};
 use crate::ApiError;
 
-pub(super) const DATASET: &str = "blood_donations";
-pub(super) const PUBLIC_SOURCE: &str = "https://data.gov.my/data-catalogue/blood_donations";
-pub(super) const PUBLIC_PUBLISHER: &str = "Ministry of Health Malaysia and National Blood Centre";
 pub(super) const PUBLIC_LICENSE: &str = "CC-BY-4.0";
+
+#[derive(Clone, Copy)]
+pub(super) enum Dataset {
+    BloodDonations,
+    #[cfg(feature = "staging")]
+    CpiHeadline,
+    #[cfg(feature = "staging")]
+    GdpQuarterlyNominal,
+    #[cfg(feature = "staging")]
+    PopulationMalaysia,
+}
+
+impl Dataset {
+    pub(super) fn id(self) -> &'static str {
+        match self {
+            Self::BloodDonations => "blood_donations",
+            #[cfg(feature = "staging")]
+            Self::CpiHeadline => "cpi_headline",
+            #[cfg(feature = "staging")]
+            Self::GdpQuarterlyNominal => "gdp_qtr_nominal",
+            #[cfg(feature = "staging")]
+            Self::PopulationMalaysia => "population_malaysia",
+        }
+    }
+
+    pub(super) fn public_source(self) -> &'static str {
+        match self {
+            Self::BloodDonations => "https://data.gov.my/data-catalogue/blood_donations",
+            #[cfg(feature = "staging")]
+            Self::CpiHeadline => "https://open.dosm.gov.my/data-catalogue/cpi_headline",
+            #[cfg(feature = "staging")]
+            Self::GdpQuarterlyNominal => "https://open.dosm.gov.my/data-catalogue/gdp_qtr_nominal",
+            #[cfg(feature = "staging")]
+            Self::PopulationMalaysia => {
+                "https://open.dosm.gov.my/data-catalogue/population_malaysia"
+            }
+        }
+    }
+
+    pub(super) fn publisher(self) -> &'static str {
+        match self {
+            Self::BloodDonations => "Ministry of Health Malaysia and National Blood Centre",
+            #[cfg(feature = "staging")]
+            Self::CpiHeadline | Self::GdpQuarterlyNominal | Self::PopulationMalaysia => {
+                "Department of Statistics Malaysia"
+            }
+        }
+    }
+}
 const DECODE_LIMITS: DecodeLimits = DecodeLimits {
     max_file_bytes: 8 * 1024 * 1024,
     max_footer_bytes: 1024 * 1024,
@@ -38,13 +88,13 @@ const STORE_LIMITS: StoreLimits = StoreLimits {
     max_entries: 1024,
 };
 
-struct Cursor<'a> {
-    version: &'a str,
-    offset: usize,
+pub(super) struct Cursor<'a> {
+    pub(super) version: &'a str,
+    pub(super) offset: usize,
 }
 
 impl<'a> Cursor<'a> {
-    fn parse(value: &'a str) -> Option<Self> {
+    pub(super) fn parse(value: &'a str) -> Option<Self> {
         let (version, offset) = value.split_once('.')?;
         if !is_version_digest(version)
             || offset.is_empty()
@@ -67,10 +117,99 @@ pub(super) fn is_version_digest(value: &str) -> bool {
 }
 
 #[derive(Serialize)]
-struct Record {
-    date: String,
-    blood_type: &'static str,
-    donations: i64,
+#[serde(untagged)]
+enum Record {
+    BloodDonations {
+        date: String,
+        blood_type: &'static str,
+        donations: i64,
+    },
+    #[cfg(feature = "staging")]
+    CpiHeadline {
+        date: String,
+        division: &'static str,
+        index: Option<f64>,
+    },
+    #[cfg(feature = "staging")]
+    GdpQuarterlyNominal {
+        series: &'static str,
+        date: String,
+        value: f64,
+    },
+    #[cfg(feature = "staging")]
+    PopulationMalaysia {
+        date: String,
+        sex: &'static str,
+        age: &'static str,
+        ethnicity: &'static str,
+        population: f64,
+    },
+}
+
+pub(super) enum VerifiedRows {
+    BloodDonations(Vec<BloodDonation>),
+    #[cfg(feature = "staging")]
+    CpiHeadline(Vec<CpiRow>),
+    #[cfg(feature = "staging")]
+    GdpQuarterlyNominal(Vec<GdpRow>),
+    #[cfg(feature = "staging")]
+    PopulationMalaysia(Vec<PopulationRow>),
+}
+
+impl VerifiedRows {
+    fn len(&self) -> usize {
+        match self {
+            Self::BloodDonations(rows) => rows.len(),
+            #[cfg(feature = "staging")]
+            Self::CpiHeadline(rows) => rows.len(),
+            #[cfg(feature = "staging")]
+            Self::GdpQuarterlyNominal(rows) => rows.len(),
+            #[cfg(feature = "staging")]
+            Self::PopulationMalaysia(rows) => rows.len(),
+        }
+    }
+
+    fn page(&self, range: std::ops::Range<usize>) -> Vec<Record> {
+        match self {
+            Self::BloodDonations(rows) => rows[range]
+                .iter()
+                .map(|row| Record::BloodDonations {
+                    date: row.date.to_string(),
+                    blood_type: row.blood_type.as_str(),
+                    donations: row.donations,
+                })
+                .collect(),
+            #[cfg(feature = "staging")]
+            Self::CpiHeadline(rows) => rows[range]
+                .iter()
+                .map(|row| Record::CpiHeadline {
+                    date: row.date.to_string(),
+                    division: row.division.as_str(),
+                    index: row.index,
+                })
+                .collect(),
+            #[cfg(feature = "staging")]
+            Self::GdpQuarterlyNominal(rows) => rows[range]
+                .iter()
+                .map(|row| Record::GdpQuarterlyNominal {
+                    series: row.series,
+                    date: row.date.to_string(),
+                    value: row.value,
+                })
+                .collect(),
+            #[cfg(feature = "staging")]
+            Self::PopulationMalaysia(rows) => rows[range]
+                .iter()
+                .map(|row| Record::PopulationMalaysia {
+                    date: row.date.to_string(),
+                    sex: row.sex,
+                    age: row.age,
+                    ethnicity: row.ethnicity,
+                    population: row.population,
+                })
+                .collect(),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -81,6 +220,7 @@ pub(super) struct Page {
 }
 
 pub(super) async fn read_page(
+    kind: Dataset,
     pool: Option<&PgPool>,
     source: Arc<RecordSource>,
     reads: &Arc<Semaphore>,
@@ -94,7 +234,7 @@ pub(super) async fn read_page(
         .transpose()?;
     let pool = pool.ok_or(ApiError::Unavailable)?;
     let catalogue = PgCatalogueReader::new(pool.clone());
-    let dataset = get_dataset(&catalogue, DATASET).await?;
+    let dataset = get_dataset(&catalogue, kind.id()).await?;
     if !dataset.enabled {
         return Err(ApiError::DatasetDisabled);
     }
@@ -104,7 +244,7 @@ pub(super) async fn read_page(
         return Err(ApiError::SnapshotConflict);
     }
 
-    let dataset_id = DatasetId::new(DATASET).expect("registry dataset ID");
+    let dataset_id = DatasetId::new(kind.id()).expect("registry dataset ID");
     let snapshot = PgSnapshotReader::new(pool.clone())
         .current(dataset_id)
         .await
@@ -141,11 +281,11 @@ pub(super) async fn read_page(
         return Err(invalid_query());
     }
     let end = (start + usize::from(query.limit)).min(row_count);
-    let metadata = read_provenance(pool, DATASET, snapshot.version_id).await?;
-    if metadata.source != PUBLIC_SOURCE
+    let metadata = read_provenance(pool, kind.id(), snapshot.version_id).await?;
+    if metadata.source != kind.public_source()
         || metadata.publisher.trim().is_empty()
         || metadata.license != PUBLIC_LICENSE
-        || (source.is_deployment() && metadata.publisher != PUBLIC_PUBLISHER)
+        || (source.is_deployment() && metadata.publisher != kind.publisher())
     {
         return Err(ApiError::Unavailable);
     }
@@ -160,7 +300,7 @@ pub(super) async fn read_page(
         .map_err(|_| ApiError::Unavailable)?;
     let data = tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        source.records(artifact, row_count, start..end)
+        source.records(kind, artifact, row_count, start..end)
     })
     .await
     .map_err(|_| ApiError::Unavailable)??;
@@ -177,7 +317,7 @@ pub(super) enum RecordSource {
     #[cfg(feature = "staging")]
     Deployment {
         path: PathBuf,
-        verified: OnceLock<(Artifact, Vec<BloodDonation>)>,
+        verified: OnceLock<(Artifact, VerifiedRows)>,
     },
 }
 
@@ -192,14 +332,20 @@ impl RecordSource {
 
     fn records(
         &self,
+        kind: Dataset,
         artifact: Artifact,
         row_count: usize,
         range: std::ops::Range<usize>,
     ) -> Result<Vec<Record>, ApiError> {
         match self {
             Self::PrivateStore(directory) => {
-                let rows = decode_rows(open_private(directory, artifact)?, artifact, row_count)?;
-                Ok(project_records(&rows[range]))
+                let rows = decode_rows(
+                    kind,
+                    open_private(directory, artifact)?,
+                    artifact,
+                    row_count,
+                )?;
+                Ok(rows.page(range))
             }
             #[cfg(feature = "staging")]
             Self::Deployment { path, verified } => {
@@ -213,14 +359,14 @@ impl RecordSource {
                     if !metadata.is_file() || metadata.len() != artifact.size_bytes {
                         return Err(ApiError::Unavailable);
                     }
-                    let rows = decode_rows(file, artifact, row_count)?;
+                    let rows = decode_rows(kind, file, artifact, row_count)?;
                     let _ = verified.set((artifact, rows));
                 }
                 let (cached_artifact, rows) = verified.get().ok_or(ApiError::Unavailable)?;
                 if *cached_artifact != artifact || rows.len() != row_count {
                     return Err(ApiError::Unavailable);
                 }
-                Ok(project_records(&rows[range]))
+                Ok(rows.page(range))
             }
         }
     }
@@ -235,10 +381,11 @@ fn open_private(directory: &Path, artifact: Artifact) -> Result<File, ApiError> 
 }
 
 fn decode_rows(
+    kind: Dataset,
     file: File,
     artifact: Artifact,
     row_count: usize,
-) -> Result<Vec<BloodDonation>, ApiError> {
+) -> Result<VerifiedRows, ApiError> {
     let mut bytes = Vec::new();
     file.take(artifact.size_bytes + 1)
         .read_to_end(&mut bytes)
@@ -248,27 +395,45 @@ fn decode_rows(
     {
         return Err(ApiError::Unavailable);
     }
-    let rows = decode_blood_donations(Bytes::from(bytes), DECODE_LIMITS)
-        .map_err(|_| ApiError::Unavailable)?;
-    if rows.len() != row_count
-        || rows.windows(2).any(|pair| {
-            (pair[0].date, pair[0].blood_type.as_str())
-                >= (pair[1].date, pair[1].blood_type.as_str())
-        })
-    {
+    let bytes = Bytes::from(bytes);
+    let rows = match kind {
+        Dataset::BloodDonations => {
+            let rows =
+                decode_blood_donations(bytes, DECODE_LIMITS).map_err(|_| ApiError::Unavailable)?;
+            verify_order(&rows, |row| (row.date, row.blood_type.as_str()))?;
+            VerifiedRows::BloodDonations(rows)
+        }
+        #[cfg(feature = "staging")]
+        Dataset::CpiHeadline => {
+            let rows = decode_cpi(bytes, DECODE_LIMITS).map_err(|_| ApiError::Unavailable)?;
+            verify_order(&rows, |row| (row.date, row.division.as_str()))?;
+            VerifiedRows::CpiHeadline(rows)
+        }
+        #[cfg(feature = "staging")]
+        Dataset::GdpQuarterlyNominal => {
+            let rows = decode_gdp(bytes, DECODE_LIMITS).map_err(|_| ApiError::Unavailable)?;
+            verify_order(&rows, |row| (row.date, row.series))?;
+            VerifiedRows::GdpQuarterlyNominal(rows)
+        }
+        #[cfg(feature = "staging")]
+        Dataset::PopulationMalaysia => {
+            let rows =
+                decode_population(bytes, DECODE_LIMITS).map_err(|_| ApiError::Unavailable)?;
+            verify_order(&rows, |row| (row.date, row.sex, row.age, row.ethnicity))?;
+            VerifiedRows::PopulationMalaysia(rows)
+        }
+    };
+    if rows.len() != row_count {
         return Err(ApiError::Unavailable);
     }
     Ok(rows)
 }
 
-fn project_records(rows: &[BloodDonation]) -> Vec<Record> {
-    rows.iter()
-        .map(|row| Record {
-            date: row.date.to_string(),
-            blood_type: row.blood_type.as_str(),
-            donations: row.donations,
-        })
-        .collect()
+fn verify_order<T, K: Ord>(rows: &[T], key: impl Fn(&T) -> K) -> Result<(), ApiError> {
+    if rows.windows(2).any(|pair| key(&pair[0]) >= key(&pair[1])) {
+        return Err(ApiError::Unavailable);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
