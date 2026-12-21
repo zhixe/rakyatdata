@@ -162,18 +162,25 @@ fn normalized_parquet(rows: &[BloodDonation]) -> Result<Bytes, PrepareError> {
         ],
     )
     .map_err(|_| PrepareError::Parquet)?;
+    write_normalized(&batch, "rakyatdata blood donations normalization v1")
+        .map_err(|_| PrepareError::Parquet)
+}
+
+pub(crate) fn write_normalized(
+    batch: &RecordBatch,
+    creator: &str,
+) -> Result<Bytes, parquet::errors::ParquetError> {
     let properties = WriterProperties::builder()
         .set_writer_version(WriterVersion::PARQUET_2_0)
-        .set_created_by("rakyatdata blood donations normalization v1".to_owned())
+        .set_created_by(creator.to_owned())
         .set_max_row_group_row_count(Some(16_384))
         .set_compression(Compression::SNAPPY)
         .set_dictionary_enabled(false)
         .build();
     let mut bytes = Vec::new();
-    let mut writer = ArrowWriter::try_new(&mut bytes, schema, Some(properties))
-        .map_err(|_| PrepareError::Parquet)?;
-    writer.write(&batch).map_err(|_| PrepareError::Parquet)?;
-    writer.close().map_err(|_| PrepareError::Parquet)?;
+    let mut writer = ArrowWriter::try_new(&mut bytes, batch.schema(), Some(properties))?;
+    writer.write(batch)?;
+    writer.close()?;
     Ok(Bytes::from(bytes))
 }
 
@@ -194,14 +201,49 @@ pub fn prepare_blood_donations(
     let mut rows = decode_blood_donations(input.clone(), limits).map_err(PrepareError::Input)?;
     rows.sort_unstable_by_key(|row| (row.date, row.blood_type.as_str()));
     let digest = logical_digest(&rows, limits.max_rows).map_err(PrepareError::Fingerprint)?;
-    let schema_fingerprint = sha256(SCHEMA_JSON.as_bytes());
+    prepare_receipt(
+        &input,
+        normalized_parquet(&rows)?,
+        rows.len(),
+        digest,
+        SnapshotDefinition {
+            dataset_id: DATASET_ID,
+            source_id: SOURCE_ID,
+            source_url: SOURCE_URL,
+            attribution: ATTRIBUTION,
+            attribution_url: ATTRIBUTION_URL,
+            transform_revision: TRANSFORM_REVISION,
+            schema_json: SCHEMA_JSON,
+        },
+    )
+    .map_err(PrepareError::Fingerprint)
+}
+
+pub(crate) struct SnapshotDefinition {
+    pub dataset_id: &'static str,
+    pub source_id: &'static str,
+    pub source_url: &'static str,
+    pub attribution: &'static str,
+    pub attribution_url: &'static str,
+    pub transform_revision: &'static str,
+    pub schema_json: &'static str,
+}
+
+pub(crate) fn prepare_receipt(
+    input: &[u8],
+    normalized_parquet: Bytes,
+    row_count: usize,
+    digest: Hash,
+    definition: SnapshotDefinition,
+) -> Result<PreparedSnapshot, FingerprintError> {
+    let schema_fingerprint = sha256(definition.schema_json.as_bytes());
     let identity = canonical_snapshot(
         &Snapshot {
-            dataset_id: DatasetId::new(DATASET_ID).expect("registry dataset ID"),
+            dataset_id: DatasetId::new(definition.dataset_id).expect("registry dataset ID"),
             schema_fingerprint,
-            transform_revision: TRANSFORM_REVISION,
-            source_id: SOURCE_ID,
-            attribution: ATTRIBUTION,
+            transform_revision: definition.transform_revision,
+            source_id: definition.source_id,
+            attribution: definition.attribution,
             license: LICENSE,
             partitions: &[Partition {
                 key: PARTITION_KEY,
@@ -211,27 +253,25 @@ pub fn prepare_blood_donations(
         },
         1,
         2048,
-    )
-    .map_err(PrepareError::Fingerprint)?;
-    let normalized_parquet = normalized_parquet(&rows)?;
+    )?;
     Ok(PreparedSnapshot {
         receipt: SnapshotReceipt {
-            dataset_id: DATASET_ID,
+            dataset_id: definition.dataset_id,
             version_id: hex_digest(&sha256(identity.as_bytes())),
             schema_fingerprint: hex_digest(&schema_fingerprint),
-            canonical_schema_json: SCHEMA_JSON,
+            canonical_schema_json: definition.schema_json,
             canonical_identity_preimage_json: identity,
             partition_key: PARTITION_KEY,
             partition_digest: hex_digest(&digest),
-            row_count: rows.len(),
-            source_id: SOURCE_ID,
-            source_url: SOURCE_URL,
-            attribution: ATTRIBUTION,
-            attribution_url: ATTRIBUTION_URL,
+            row_count,
+            source_id: definition.source_id,
+            source_url: definition.source_url,
+            attribution: definition.attribution,
+            attribution_url: definition.attribution_url,
             license: LICENSE,
             license_url: LICENSE_URL,
-            transform_revision: TRANSFORM_REVISION,
-            raw_sha256: hex_digest(&sha256(&input)),
+            transform_revision: definition.transform_revision,
+            raw_sha256: hex_digest(&sha256(input)),
             normalized_sha256: hex_digest(&sha256(&normalized_parquet)),
             normalized_size_bytes: normalized_parquet.len(),
         },
