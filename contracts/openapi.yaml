@@ -661,6 +661,14 @@
           "id": {
             "type": "string"
           },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "row_count": {
+            "type": "integer",
+            "minimum": 1
+          },
           "publisher": {
             "type": "string"
           },

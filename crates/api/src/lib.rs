@@ -253,6 +253,10 @@ struct PublicDataset {
     enabled: bool,
     current_version: Option<String>,
     agency_ids: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    row_count: Option<usize>,
 }
 
 impl PublicDataset {
@@ -284,6 +288,8 @@ impl PublicDataset {
             enabled: dataset.enabled,
             current_version,
             agency_ids: dataset.agency_ids,
+            title: None,
+            row_count: None,
         })
     }
 }

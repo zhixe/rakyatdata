@@ -14,7 +14,8 @@ curl -fsS "$BASE_URL/v1/datasets?enabled=true"
 ```
 
 Add `agency_id=dosm` to the catalogue request to find datasets published
-by DOSM. Copy the dataset `id` from the catalogue. The detail response
+by DOSM. For example, try `/v1/datasets/lfs_month/records?limit=5` on a
+deployment with the bulk DOSM catalogue. Copy the dataset `id` from the catalogue. The detail response
 includes its `current_version`, publisher, source URL, and license.
 
 ```sh
@@ -102,8 +103,16 @@ the national total, use rows with `sex=both`, `age=overall`, and
 `ethnicity=overall` from the returned records.
 [OpenDOSM population catalogue and license](https://open.dosm.gov.my/data-catalogue/population_malaysia)
 
-The catalogue lists the datasets served by each deployment. For more
-upstream datasets, see the [source directory](source-registry.md).
+The reviewed public release bundle covers **100 datasets and 391,039
+records** across the four individually provisioned datasets and 96
+additional DOSM snapshots. The additional datasets cover labour markets,
+prices, trade, industry, household statistics, and other topics. Their
+catalogue entries include a dataset
+`title` and the complete snapshot's `row_count`. Record fields vary by
+dataset and retain the publisher's column names. Use the dataset's `source` link for variable
+definitions, units, and data caveats. Reload the catalogue after a release
+to discover available snapshots. For upstream sources, see the
+[source directory](source-registry.md).
 
 ## Extended contracts
 

@@ -14,7 +14,10 @@ snapshot bootstrap and reader grants in the dedicated database. Follow the
 In a clean checkout of the approved revision, place the verified normalized
 artifacts at the paths in the publication procedure. The build packages
 them inside the function. Recheck each hash and size against its approved
-receipt and inspect the build output before deployment.
+receipt and inspect the build output before deployment. Place the reviewed
+bulk DOSM manifest and its record files in `api/_data/dosm-catalogue/`.
+The function reads those files from its bundle. Neon stores metadata for
+the four individually provisioned snapshots.
 
 Set `RAKYATDATA_PUBLIC_ENABLED=1` and `RAKYATDATA_PUBLIC_DATABASE_URL` only in
 the dedicated project's Production environment. Enable Vercel's system
@@ -28,7 +31,8 @@ pinned page with the current page. Follow `next_cursor` and check the source
 and license.
 Check deployment protection on staging separately. Record usage and error
 rates against the free quotas. Keep the release revision, signed tag, and
-previous deployment reference for rollback. To stop record access on the
-first release, disable the dataset in `rakyatdata_public` and verify that
-records return `403`. Turn off the opt-in and redeploy to retire the public
-router. Vercel applies environment changes to new deployments.
+previous deployment reference for rollback. Disable an individually
+provisioned dataset in `rakyatdata_public` and verify that its records
+return `403`. Remove a bundled DOSM snapshot from the approved manifest
+and redeploy to retire that snapshot. Turn off the opt-in and redeploy to
+retire the public router. Vercel applies environment changes to new deployments.

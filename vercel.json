@@ -3,7 +3,7 @@
   "outputDirectory": "public",
   "functions": {
     "api/staging.rs": {
-      "includeFiles": "api/_data/{public-records,cpi-records,gdp-records,population-records}.parquet"
+      "includeFiles": "api/_data/{public-records.parquet,cpi-records.parquet,gdp-records.parquet,population-records.parquet,dosm-catalogue/manifest.json,dosm-catalogue/*.ndjson}"
     }
   },
   "rewrites": [

@@ -1,3 +1,5 @@
+mod bulk;
+
 use std::{
     path::PathBuf,
     sync::{Arc, OnceLock},
@@ -47,6 +49,7 @@ struct PublicState {
     database: Option<PgPool>,
     artifacts: [Arc<RecordSource>; DATASETS.len()],
     reads: Arc<Semaphore>,
+    bulk: Result<Option<Arc<bulk::Bundle>>, ApiError>,
 }
 
 /// Build the public catalogue and records router with a dedicated Neon reader URL.
@@ -55,10 +58,23 @@ pub fn public_router(database_url: Option<&str>) -> Router {
     let database = database_url
         .and_then(|url| neon_reader_options(url, DATABASE, READER))
         .map(read_pool);
-    router(database, DATASETS.map(|(_, path)| path.into()))
+    router_with_bundle(
+        database,
+        DATASETS.map(|(_, path)| path.into()),
+        Some("api/_data/dosm-catalogue".into()),
+    )
 }
 
+#[cfg(test)]
 fn router(database: Option<PgPool>, paths: [PathBuf; DATASETS.len()]) -> Router {
+    router_with_bundle(database, paths, None)
+}
+
+fn router_with_bundle(
+    database: Option<PgPool>,
+    paths: [PathBuf; DATASETS.len()],
+    directory: Option<PathBuf>,
+) -> Router {
     let state = Arc::new(PublicState {
         database,
         artifacts: paths.map(|path| {
@@ -68,6 +84,10 @@ fn router(database: Option<PgPool>, paths: [PathBuf; DATASETS.len()]) -> Router 
             })
         }),
         reads: Arc::new(Semaphore::new(2)),
+        bulk: directory
+            .map(bulk::Bundle::load)
+            .transpose()
+            .map(|bundle| bundle.flatten().map(Arc::new)),
     });
     Router::new()
         .route("/health", get(health))
@@ -78,14 +98,22 @@ fn router(database: Option<PgPool>, paths: [PathBuf; DATASETS.len()]) -> Router 
         .with_state(state)
 }
 
-fn check_id(id: &str) -> Result<(usize, Dataset), ApiError> {
+impl PublicState {
+    fn bulk(&self) -> Result<Option<&Arc<bulk::Bundle>>, ApiError> {
+        self.bulk
+            .as_ref()
+            .map(Option::as_ref)
+            .map_err(|_| ApiError::Unavailable)
+    }
+}
+
+fn check_id(id: &str) -> Result<Option<(usize, Dataset)>, ApiError> {
     DatasetId::new(id).map_err(|_| ApiError::InvalidRequest("Invalid dataset identifier"))?;
-    DATASETS
+    Ok(DATASETS
         .into_iter()
         .map(|(dataset, _)| dataset)
         .enumerate()
-        .find(|(_, dataset)| dataset.id() == id)
-        .ok_or(ApiError::NotFound)
+        .find(|(_, dataset)| dataset.id() == id))
 }
 
 async fn catalogue(pool: &PgPool, kind: Dataset) -> Result<PublicDataset, ApiError> {
@@ -119,14 +147,16 @@ async fn catalogue(pool: &PgPool, kind: Dataset) -> Result<PublicDataset, ApiErr
         enabled: dataset.enabled,
         current_version,
         agency_ids: dataset.agency_ids,
+        title: None,
+        row_count: None,
     })
 }
 
 async fn list_catalogue(
-    pool: Option<&PgPool>,
+    state: &PublicState,
     query: &ListQuery,
 ) -> Result<Vec<PublicDataset>, ApiError> {
-    let pool = pool.ok_or(ApiError::Unavailable)?;
+    let pool = state.database.as_ref().ok_or(ApiError::Unavailable)?;
     let mut data = Vec::new();
     for (kind, _) in DATASETS {
         match catalogue(pool, kind).await {
@@ -134,6 +164,14 @@ async fn list_catalogue(
             Ok(_) | Err(ApiError::NotFound) => {}
             Err(error) => return Err(error),
         }
+    }
+    if let Some(bundle) = state.bulk()? {
+        data.extend(
+            bundle
+                .entries()
+                .map(bulk::Entry::catalogue)
+                .filter(|dataset| query.matches(dataset)),
+        );
     }
     Ok(data)
 }
@@ -148,7 +186,8 @@ fn catalogue_cursor(value: &str) -> Option<(&str, usize)> {
         None => (value, 1),
         _ => return None,
     };
-    (is_version_digest(digest) && (1..DATASETS.len()).contains(&offset)).then_some((digest, offset))
+    (is_version_digest(digest) && (1..DATASETS.len() + bulk::MAX_DATASETS).contains(&offset))
+        .then_some((digest, offset))
 }
 
 fn list_page<'a>(
@@ -213,7 +252,7 @@ async fn list(
             );
         }
     };
-    let result = list_catalogue(state.database.as_ref(), &query)
+    let result = list_catalogue(&state, &query)
         .await
         .and_then(|data| list_page(data, &query, &request_id));
     respond(result, &request_id)
@@ -224,13 +263,27 @@ async fn detail(
     path: Result<Path<String>, PathRejection>,
 ) -> Response {
     let request_id = next_request_id();
-    let scope = path
-        .map_err(|_| ApiError::InvalidRequest("Invalid dataset identifier"))
-        .and_then(|Path(id)| check_id(&id));
-    let result = match (scope, &state.database) {
-        (Err(error), _) => Err(error),
-        (Ok((_, kind)), Some(pool)) => catalogue(pool, kind).await,
-        (Ok(_), None) => Err(ApiError::Unavailable),
+    let Path(id) = match path {
+        Ok(path) => path,
+        Err(_) => {
+            return problem(
+                ApiError::InvalidRequest("Invalid dataset identifier"),
+                &request_id,
+            );
+        }
+    };
+    let result = match check_id(&id) {
+        Err(error) => Err(error),
+        Ok(Some((_, kind))) => match &state.database {
+            Some(pool) => catalogue(pool, kind).await,
+            None => Err(ApiError::Unavailable),
+        },
+        Ok(None) => state.bulk().and_then(|bundle| {
+            bundle
+                .and_then(|bundle| bundle.entry(&id))
+                .map(bulk::Entry::catalogue)
+                .ok_or(ApiError::NotFound)
+        }),
     };
     respond(
         result.map(|data| DetailEnvelope {
@@ -248,9 +301,12 @@ async fn records(
     query: Result<Query<PersistedRecordQuery>, QueryRejection>,
 ) -> Response {
     let request_id = next_request_id();
-    let query = parse_records(path, raw, query).and_then(|(id, query)| Ok((check_id(&id)?, query)));
-    let result = match query {
-        Ok(((index, kind), query)) => {
+    let (id, query) = match parse_records(path, raw, query) {
+        Ok(parsed) => parsed,
+        Err(error) => return problem(error, &request_id),
+    };
+    match check_id(&id) {
+        Ok(Some((index, kind))) => respond(
             national_records::read_page(
                 kind,
                 state.database.as_ref(),
@@ -258,11 +314,35 @@ async fn records(
                 &state.reads,
                 &query,
             )
-            .await
-        }
-        Err(error) => Err(error),
-    };
-    respond(result, &request_id)
+            .await,
+            &request_id,
+        ),
+        Ok(None) => respond(read_bulk_page(&state, id, &query).await, &request_id),
+        Err(error) => problem(error, &request_id),
+    }
+}
+
+async fn read_bulk_page(
+    state: &PublicState,
+    id: String,
+    query: &PersistedRecordQuery,
+) -> Result<bulk::Page, ApiError> {
+    let bundle = state.bulk()?.ok_or(ApiError::NotFound)?.clone();
+    let (start, end) = bundle
+        .entry(&id)
+        .ok_or(ApiError::NotFound)?
+        .page_range(query)?;
+    let permit = state
+        .reads
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| ApiError::Unavailable)?;
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        bundle.read_page(&id, start, end)
+    })
+    .await
+    .map_err(|_| ApiError::Unavailable)?
 }
 
 #[cfg(test)]
@@ -283,13 +363,13 @@ mod tests {
     fn catalogue_cursors_accept_old_and_bounded_positions() {
         let digest = "a".repeat(64);
         assert_eq!(catalogue_cursor(&digest), Some((digest.as_str(), 1)));
-        for offset in [1, 2, 3] {
+        for offset in [1, 2, 3, 4, 131] {
             assert_eq!(
                 catalogue_cursor(&format!("{digest}.{offset}")),
                 Some((digest.as_str(), offset))
             );
         }
-        for offset in ["0", "4", "01", "1.2", ""] {
+        for offset in ["0", "132", "01", "1.2", ""] {
             assert!(catalogue_cursor(&format!("{digest}.{offset}")).is_none());
         }
     }
@@ -303,7 +383,7 @@ mod tests {
         assert_eq!(response.status(), status, "{path}");
         assert_eq!(response.headers()["cache-control"], "no-store");
         assert!(response.headers().contains_key("x-request-id"));
-        serde_json::from_slice(&to_bytes(response.into_body(), 128 * 1024).await.unwrap()).unwrap()
+        serde_json::from_slice(&to_bytes(response.into_body(), 2112 * 1024).await.unwrap()).unwrap()
     }
 
     #[tokio::test]
@@ -659,5 +739,77 @@ mod tests {
             );
         }
         pool.close().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a locally generated DOSM catalogue bundle"]
+    async fn public_dosm_bundle_serves_every_verified_page() {
+        let directory =
+            PathBuf::from(std::env::var_os("RAKYATDATA_TEST_PUBLIC_DOSM_BUNDLE").unwrap());
+        let manifest: Value =
+            serde_json::from_slice(&std::fs::read(directory.join("manifest.json")).unwrap())
+                .unwrap();
+        let entries = manifest["datasets"].as_array().unwrap();
+        assert!(entries.len() >= 96);
+        let pool = std::env::var_os("RAKYATDATA_TEST_PUBLIC_TLS_PORT").map(|_| test_pool());
+        let app = router_with_bundle(pool.clone(), test_artifacts(), Some(directory));
+        for entry in entries {
+            let id = entry["id"].as_str().unwrap();
+            let version = entry["version_id"].as_str().unwrap();
+            let count = entry["row_count"].as_u64().unwrap() as usize;
+            let detail_path = format!("/v1/datasets/{id}");
+            let detail = get(&app, &detail_path, StatusCode::OK).await;
+            assert_eq!(detail["data"]["source"], entry["source"]);
+            assert_eq!(detail["data"]["title"], entry["title"]);
+            assert_eq!(detail["data"]["row_count"], count);
+            assert_eq!(detail["data"]["current_version"], version);
+            assert_eq!(detail["data"]["license"], "CC-BY-4.0");
+            let records = format!("{detail_path}/records");
+            let mut next = format!("{records}?version={version}&limit=1000");
+            let mut rows = 0;
+            loop {
+                let page = get(&app, &next, StatusCode::OK).await;
+                assert_eq!(page["metadata"]["version_id"], version);
+                assert_eq!(page["metadata"]["source"], entry["source"]);
+                let values = page["data"].as_array().unwrap();
+                assert!(!values.is_empty() && values.len() <= 1000);
+                assert!(values.iter().all(Value::is_object));
+                rows += values.len();
+                let Some(cursor) = page["next_cursor"].as_str() else {
+                    break;
+                };
+                assert_eq!(cursor, format!("{version}.{rows}"));
+                assert!(rows < count);
+                next = format!("{records}?cursor={cursor}&limit=1000");
+            }
+            assert_eq!(rows, count);
+        }
+        if let Some(pool) = pool {
+            let mut next = "/v1/datasets?limit=10".to_owned();
+            let mut ids = Vec::new();
+            loop {
+                let page = get(&app, &next, StatusCode::OK).await;
+                ids.extend(
+                    page["data"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|entry| entry["id"].as_str().unwrap().to_owned()),
+                );
+                let Some(cursor) = page["next_cursor"].as_str() else {
+                    break;
+                };
+                next = format!("/v1/datasets?limit=10&cursor={cursor}");
+            }
+            let mut expected = DATASETS.map(|(kind, _)| kind.id().to_owned()).to_vec();
+            let mut bulk_ids: Vec<_> = entries
+                .iter()
+                .map(|entry| entry["id"].as_str().unwrap().to_owned())
+                .collect();
+            bulk_ids.sort_unstable();
+            expected.extend(bulk_ids);
+            assert_eq!(ids, expected);
+            pool.close().await;
+        }
     }
 }
